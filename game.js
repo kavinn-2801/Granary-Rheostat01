@@ -62,14 +62,162 @@
   let frameId = 0;
   let previousTime = 0;
 
+  function appendPathSegments(route, points, speedLanes) {
+    for (let index = 1; index < points.length; index += 1) {
+      const start = points[index - 1];
+      const end = points[index];
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      if (length > 0) route.push({ start, end, length, speedLanes });
+    }
+  }
+
+  function buildGrainRoutes(lanes) {
+    return lanes.map((sourceLane, sourceIndex) => {
+      const route = [];
+      appendPathSegments(route, sourceLane.path, [sourceIndex]);
+      let currentPoint = sourceLane.path[sourceLane.path.length - 1];
+
+      for (let tierIndex = sourceIndex; tierIndex < lanes.length; tierIndex += 1) {
+        const tier = lanes[tierIndex];
+        const beltY = tier.tierTop - 4;
+        const beltStartX = tierIndex === sourceIndex ? tier.hopperX : tier.tierX + 12;
+        const beltEndX = tier.tierX + tier.tierWidth - 12;
+
+        if (tierIndex === sourceIndex) {
+          appendPathSegments(route, [
+            currentPoint,
+            { x: tier.hopperX, y: tier.tierTop + 8 },
+            { x: tier.hopperX, y: beltY }
+          ], [tierIndex]);
+        } else {
+          appendPathSegments(route, [currentPoint, { x: beltStartX, y: beltY }], [tierIndex]);
+        }
+
+        appendPathSegments(route, [
+          { x: beltStartX, y: beltY },
+          { x: beltEndX, y: beltY }
+        ], [tierIndex]);
+
+        if (tierIndex < lanes.length - 1) {
+          const transfer = transferLayout[tierIndex];
+          appendPathSegments(route, [
+            { x: beltEndX, y: beltY },
+            transfer.start
+          ], [tierIndex]);
+          appendPathSegments(route, [transfer.start, transfer.end], [transfer.leftLane, transfer.rightLane]);
+          currentPoint = transfer.end;
+        }
+      }
+
+      return route;
+    });
+  }
+
+  function createGrainParticles(routes) {
+    const particles = [];
+    const particlesPerRoute = 8;
+
+    routes.forEach((route, routeIndex) => {
+      const routeLength = route.reduce((total, segment) => total + segment.length, 0);
+      for (let grain = 0; grain < particlesPerRoute; grain += 1) {
+        let distance = routeLength * grain / particlesPerRoute;
+        let segmentIndex = 0;
+        while (segmentIndex < route.length - 1 && distance >= route[segmentIndex].length) {
+          distance -= route[segmentIndex].length;
+          segmentIndex += 1;
+        }
+        particles.push({ routeIndex, segmentIndex, distance, respawn: 0 });
+      }
+    });
+
+    return particles;
+  }
+
+  function speedForSegment(segment) {
+    const resistance = Math.min(...segment.speedLanes.map((laneIndex) => state.lanes[laneIndex].resistance));
+    return conveyorSpeedForResistance(resistance);
+  }
+
+  function updateGrainParticles(delta) {
+    for (const particle of state.grains) {
+      if (particle.respawn > 0) {
+        particle.respawn = Math.max(0, particle.respawn - delta);
+        continue;
+      }
+      const route = state.grainRoutes[particle.routeIndex];
+      let remainingTime = delta;
+      let transitions = 0;
+
+      while (remainingTime > 0 && transitions <= route.length) {
+        const segment = route[particle.segmentIndex];
+        const speed = speedForSegment(segment);
+        const distanceLeft = segment.length - particle.distance;
+        const timeToEnd = distanceLeft / speed;
+
+        if (remainingTime < timeToEnd) {
+          particle.distance += speed * remainingTime;
+          break;
+        }
+
+        remainingTime -= timeToEnd;
+        if (particle.segmentIndex === route.length - 1) {
+          particle.segmentIndex = 0;
+          particle.respawn = 0.55;
+          particle.distance = 0;
+          break;
+        }
+        particle.segmentIndex += 1;
+        particle.distance = 0;
+        transitions += 1;
+      }
+    }
+  }
+
+  function drawGrainParticles() {
+    for (const particle of state.grains) {
+      if (particle.respawn > 0) continue;
+      const segment = state.grainRoutes[particle.routeIndex][particle.segmentIndex];
+      const progress = particle.distance / segment.length;
+      const x = segment.start.x + (segment.end.x - segment.start.x) * progress;
+      const y = segment.start.y + (segment.end.y - segment.start.y) * progress;
+      const angle = Math.atan2(segment.end.y - segment.start.y, segment.end.x - segment.start.x);
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.shadowColor = "rgba(242, 183, 94, 0.5)";
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = "#b8792f";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.4, 2.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#f1c36d";
+      ctx.beginPath();
+      ctx.ellipse(-0.9, -0.65, 2, 1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(93, 59, 27, 0.75)";
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(-2.2, 0.5);
+      ctx.lineTo(2.2, -0.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function resetGame() {
+    const lanes = laneLayout.map((lane) => ({ ...lane, fill: lane.fill, resistance: lane.resistance }));
+    const grainRoutes = buildGrainRoutes(lanes);
     state = {
       mode: "playing",
       elapsed: 0,
       stableFor: 0,
       flowStarted: false,
       selected: 0,
-      lanes: laneLayout.map((lane) => ({ ...lane, fill: lane.fill, resistance: lane.resistance })),
+      lanes,
+      grainRoutes,
+      grains: createGrainParticles(grainRoutes),
       transferZones: transferLayout.map((zone) => ({ ...zone, contactFor: 0, active: false }))
     };
     previousTime = 0;
@@ -156,6 +304,7 @@
   function update(delta) {
     if (state.mode !== "playing") return;
     state.elapsed += delta;
+    updateGrainParticles(delta);
     if (state.elapsed < startupGrace) {
       updateHud();
       return;
@@ -460,17 +609,9 @@
     }
     ctx.restore();
 
-    const grainCount = Math.max(1, Math.ceil(inflowRateForResistance(lane.resistance) / 3));
-    ctx.fillStyle = "#c2924d";
-    for (let grain = 0; grain < grainCount; grain += 1) {
-      const grainX = x + ((time * conveyorSpeed / 1000 + grain * 59 + Number(lane.label) * 23) % width);
-      ctx.beginPath();
-      ctx.ellipse(grainX, y + 4 + Math.sin(grainX) * 1.4, 3.2, 1.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
-  function drawTransferBelt(zone, time) {
+  function drawTransferBelt(zone) {
     const points = [zone.start, zone.end];
     path(points);
     ctx.lineCap = "round";
@@ -503,22 +644,6 @@
       ctx.fillStyle = "#343e37";
       ctx.fill();
       ctx.stroke();
-    }
-
-    const adjacentLanes = [state.lanes[zone.leftLane], state.lanes[zone.rightLane]];
-    const conveyorSpeed = Math.max(...adjacentLanes.map((lane) => conveyorSpeedForResistance(lane.resistance)));
-    const grainCount = Math.max(1, Math.ceil(Math.max(...adjacentLanes.map((lane) => inflowRateForResistance(lane.resistance))) / 3));
-    if (grainCount > 0) {
-      for (let grain = 0; grain < grainCount; grain += 1) {
-        const length = Math.hypot(dx, dy);
-        const amount = (time * conveyorSpeed / (1000 * length * 2) + grain / grainCount) % 1;
-        const x = zone.start.x + dx * amount;
-        const y = zone.start.y + dy * amount;
-        ctx.fillStyle = zone.active ? "#ff8b57" : "#f2c46f";
-        ctx.beginPath();
-        ctx.ellipse(x, y, 3, 2, -0.7, 0, Math.PI * 2);
-        ctx.fill();
-      }
     }
 
     ctx.save();
@@ -566,7 +691,7 @@
     ctx.restore();
   }
 
-  function drawChute(lane, time) {
+  function drawChute(lane) {
     path(lane.path);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -587,36 +712,6 @@
     ctx.stroke();
     ctx.lineCap = "butt";
 
-    const conveyorSpeed = conveyorSpeedForResistance(lane.resistance);
-    const segmentLengths = [];
-    let totalLength = 0;
-    for (let index = 1; index < lane.path.length; index += 1) {
-      const start = lane.path[index - 1];
-      const end = lane.path[index];
-      const length = Math.hypot(end.x - start.x, end.y - start.y);
-      segmentLengths.push(length);
-      totalLength += length;
-    }
-
-    const grainCount = Math.max(2, Math.ceil(inflowRateForResistance(lane.resistance) / 2));
-    const progress = (time * conveyorSpeed / (1000 * totalLength * 3)) % 1;
-    for (let grain = 0; grain < grainCount; grain += 1) {
-      let distance = ((progress + grain / grainCount) % 1) * totalLength;
-      let segment = 0;
-      while (segment < segmentLengths.length - 1 && distance > segmentLengths[segment]) {
-        distance -= segmentLengths[segment];
-        segment += 1;
-      }
-      const start = lane.path[segment];
-      const end = lane.path[segment + 1];
-      const amount = distance / segmentLengths[segment];
-      const x = start.x + (end.x - start.x) * amount;
-      const y = start.y + (end.y - start.y) * amount;
-      ctx.fillStyle = grain % 3 === 0 ? "#f5cf7a" : "#c99343";
-      ctx.beginPath();
-      ctx.ellipse(x, y, 3.1, 2.2, 0.15, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   function drawHopper(lane, time) {
@@ -829,8 +924,9 @@
     drawTerraces();
     for (const lane of state.lanes) drawSilo(lane, time);
     for (const lane of state.lanes) drawConveyor(lane, time);
-    for (const zone of state.transferZones) drawTransferBelt(zone, time);
-    for (const lane of state.lanes) drawChute(lane, time);
+    for (const zone of state.transferZones) drawTransferBelt(zone);
+    for (const lane of state.lanes) drawChute(lane);
+    drawGrainParticles();
     for (const zone of state.transferZones) drawCollisionZone(zone, time);
     for (const lane of state.lanes) drawHopper(lane, time);
     state.lanes.forEach((lane, index) => drawRheostat(lane, index, time));
