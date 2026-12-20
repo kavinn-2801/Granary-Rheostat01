@@ -62,12 +62,12 @@
   let frameId = 0;
   let previousTime = 0;
 
-  function appendPathSegments(route, points, speedLanes) {
+  function appendPathSegments(route, points, speedLanes, transferLabel = null) {
     for (let index = 1; index < points.length; index += 1) {
       const start = points[index - 1];
       const end = points[index];
       const length = Math.hypot(end.x - start.x, end.y - start.y);
-      if (length > 0) route.push({ start, end, length, speedLanes });
+      if (length > 0) route.push({ start, end, length, speedLanes, transferLabel });
     }
   }
 
@@ -104,7 +104,7 @@
             { x: beltEndX, y: beltY },
             transfer.start
           ], [tierIndex]);
-          appendPathSegments(route, [transfer.start, transfer.end], [transfer.leftLane, transfer.rightLane]);
+          appendPathSegments(route, [transfer.start, transfer.end], [transfer.leftLane, transfer.rightLane], transfer.label);
           currentPoint = transfer.end;
         }
       }
@@ -136,6 +136,26 @@
   function speedForSegment(segment) {
     const resistance = Math.min(...segment.speedLanes.map((laneIndex) => state.lanes[laneIndex].resistance));
     return conveyorSpeedForResistance(resistance);
+  }
+
+  function grainPosition(particle) {
+    const segment = state.grainRoutes[particle.routeIndex][particle.segmentIndex];
+    const progress = particle.distance / segment.length;
+    return {
+      segment,
+      x: segment.start.x + (segment.end.x - segment.start.x) * progress,
+      y: segment.start.y + (segment.end.y - segment.start.y) * progress,
+      angle: Math.atan2(segment.end.y - segment.start.y, segment.end.x - segment.start.x)
+    };
+  }
+
+  function grainCollidesWithTransfer(particle, zone) {
+    if (particle.routeIndex !== zone.leftLane || particle.respawn > 0) return false;
+    const position = grainPosition(particle);
+    if (position.segment.transferLabel !== zone.label) return false;
+
+    const distance = Math.hypot(position.x - zone.x, position.y - zone.y);
+    return distance <= zone.collisionRadius;
   }
 
   function updateGrainParticles(delta) {
@@ -176,18 +196,16 @@
   function drawGrainParticles() {
     for (const particle of state.grains) {
       if (particle.respawn > 0) continue;
-      const segment = state.grainRoutes[particle.routeIndex][particle.segmentIndex];
-      const progress = particle.distance / segment.length;
-      const x = segment.start.x + (segment.end.x - segment.start.x) * progress;
-      const y = segment.start.y + (segment.end.y - segment.start.y) * progress;
-      const angle = Math.atan2(segment.end.y - segment.start.y, segment.end.x - segment.start.x);
+      const position = grainPosition(particle);
+      const collidedTransfer = position.segment.transferLabel &&
+        state.transferZones.find((zone) => zone.label === position.segment.transferLabel && zone.active);
 
       ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(angle);
+      ctx.translate(position.x, position.y);
+      ctx.rotate(position.angle);
       ctx.shadowColor = "rgba(242, 183, 94, 0.5)";
       ctx.shadowBlur = 4;
-      ctx.fillStyle = "#b8792f";
+      ctx.fillStyle = collidedTransfer ? "#ff7658" : "#b8792f";
       ctx.beginPath();
       ctx.ellipse(0, 0, 4.4, 2.7, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -218,7 +236,7 @@
       lanes,
       grainRoutes,
       grains: createGrainParticles(grainRoutes),
-      transferZones: transferLayout.map((zone) => ({ ...zone, contactFor: 0, active: false }))
+      transferZones: transferLayout.map((zone) => ({ ...zone, collisionRadius: 16, contactFor: 0, active: false, mismatch: false }))
     };
     previousTime = 0;
     message.hidden = true;
@@ -316,16 +334,24 @@
 
     let activeCollision = null;
     for (const zone of state.transferZones) {
-      const colliding =
-        !isAtTargetSpeed(state.lanes[zone.leftLane]) ||
-        !isAtTargetSpeed(state.lanes[zone.rightLane]);
-      if (colliding) {
+      const leftMatches = isAtTargetSpeed(state.lanes[zone.leftLane]);
+      const rightMatches = isAtTargetSpeed(state.lanes[zone.rightLane]);
+      zone.mismatch = !leftMatches || !rightMatches;
+
+      if (zone.mismatch && !zone.active) {
+        const grainCollision = state.grains.some((particle) => grainCollidesWithTransfer(particle, zone));
+        if (grainCollision) {
+          zone.active = true;
+          zone.contactFor = 0;
+          liveStatus.textContent = `Grain collision at transfer ${zone.label}. Match both conveyor speeds to exactly 120 px/s.`;
+        }
+      }
+
+      if (zone.active && zone.mismatch) {
         zone.contactFor += delta;
-        if (!zone.active) liveStatus.textContent = `Transfer ${zone.label} collision warning. Match both conveyors to exactly 120 px/s.`;
-        zone.active = true;
         activeCollision = zone;
       } else {
-        if (zone.active) liveStatus.textContent = `Transfer ${zone.label} cleared. Keep both belts matched at 120 px/s.`;
+        if (zone.active && !zone.mismatch) liveStatus.textContent = `Transfer ${zone.label} cleared. Both belts match 120 px/s.`;
         zone.active = false;
         zone.contactFor = 0;
       }
@@ -661,11 +687,11 @@
   }
 
   function drawCollisionZone(zone, time) {
-    const color = zone.active ? "#ff7658" : "#e4bd70";
+    const color = zone.active ? "#ff7658" : zone.mismatch ? "#e4bd70" : "#a4d184";
     const pulse = zone.active ? 2 + Math.sin(time * 0.012) * 2 : 0;
 
     ctx.save();
-    ctx.fillStyle = zone.active ? "rgba(255, 91, 61, 0.22)" : "rgba(228, 189, 112, 0.13)";
+    ctx.fillStyle = zone.active ? "rgba(255, 91, 61, 0.22)" : zone.mismatch ? "rgba(228, 189, 112, 0.13)" : "rgba(164, 209, 132, 0.1)";
     ctx.beginPath();
     ctx.arc(zone.x, zone.y, 15 + pulse, 0, Math.PI * 2);
     ctx.fill();
@@ -687,7 +713,7 @@
 
     ctx.fillStyle = zone.active ? "#ffd9b1" : "#d7d2bb";
     ctx.font = '500 6px Consolas, "Courier New", monospace';
-    ctx.fillText(zone.active ? `JAM ${zone.contactFor.toFixed(1)}s` : "CLEAR", zone.x, zone.y + 2);
+    ctx.fillText(zone.active ? `JAM ${zone.contactFor.toFixed(1)}s` : zone.mismatch ? "ARMED" : "CLEAR", zone.x, zone.y + 2);
     ctx.restore();
   }
 
