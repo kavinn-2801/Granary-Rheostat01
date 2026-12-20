@@ -24,7 +24,7 @@
             <p class="eyebrow">ELEVATOR CONTROL // SHIFT 04</p>
             <h1>Silo-Chute <span>Rheostat</span></h1>
           </div>
-          <p class="objective">Match every belt to <strong>120 px/s exactly</strong><br>and keep all hopper levels in the green.</p>
+          <p class="objective">Clear auger clogs with brief speed boosts, then match every belt to <strong>120 px/s</strong> and keep hopper levels in the green.</p>
         </div>
 
         <div class="hud" aria-label="Game status">
@@ -51,7 +51,7 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game" aria-label="Terraced grain elevator with three interconnected silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Select a line and adjust its coil resistance: higher resistance slows its conveyor, lower resistance speeds it up."></canvas>
+          <canvas id="game" aria-label="Terraced grain elevator with three interconnected silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Line 02 starts with a clogged auger: briefly boost its conveyor above 120 pixels per second to clear it, then return to the target speed."></canvas>
           <div class="screen-message" id="screen-message" hidden>
             <p class="message-kicker" id="message-kicker">SHIFT COMPLETE</p>
             <h2 id="message-title">Speed synchronized.</h2>
@@ -104,7 +104,7 @@
         </footer>
       </section>
 
-      <p class="page-note">TARGET 120 PX/S · MATCH TRANSFER SPEEDS EXACTLY <span>✦</span></p>
+      <p class="page-note">CLEAR AUGER CLOGS · TARGET 120 PX/S · MATCH TRANSFER SPEEDS <span>✦</span></p>
     </main>
   </body>
 </html>

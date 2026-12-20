@@ -43,7 +43,7 @@
       siloX: 480, siloTop: 37, siloBottom: 207, siloWidth: 108, coneBottom: 258, outletY: 271,
       hopperX: 560, hopperTop: 273, panelX: 358, panelY: 343,
       path: [{ x: 480, y: 270 }, { x: 480, y: 277 }, { x: 520, y: 277 }, { x: 554, y: 284 }],
-      fill: 42, resistance: 4
+      fill: 42, resistance: 4, clogged: true, clogProgress: 0
     },
     {
       label: "03", name: "EAST BIN", tierX: 640, tierTop: 256, tierWidth: 320,
@@ -75,6 +75,7 @@
     return lanes.map((sourceLane, sourceIndex) => {
       const route = [];
       appendPathSegments(route, sourceLane.path, [sourceIndex]);
+      route[route.length - 1].hopperGate = sourceIndex;
       let currentPoint = sourceLane.path[sourceLane.path.length - 1];
 
       for (let tierIndex = sourceIndex; tierIndex < lanes.length; tierIndex += 1) {
@@ -126,7 +127,7 @@
           distance -= route[segmentIndex].length;
           segmentIndex += 1;
         }
-        particles.push({ routeIndex, segmentIndex, distance, respawn: 0 });
+        particles.push({ routeIndex, segmentIndex, distance, respawn: 0, grainIndex: grain });
       }
     });
 
@@ -174,6 +175,11 @@
         const distanceLeft = segment.length - particle.distance;
         const timeToEnd = distanceLeft / speed;
 
+        if (segment.hopperGate === particle.routeIndex && state.lanes[particle.routeIndex].clogged) {
+          particle.distance = Math.min(segment.length, particle.distance + speed * remainingTime);
+          break;
+        }
+
         if (remainingTime < timeToEnd) {
           particle.distance += speed * remainingTime;
           break;
@@ -197,6 +203,13 @@
     for (const particle of state.grains) {
       if (particle.respawn > 0) continue;
       const position = grainPosition(particle);
+      const heldAtClog = position.segment.hopperGate === particle.routeIndex &&
+        state.lanes[particle.routeIndex].clogged &&
+        particle.distance >= position.segment.length;
+      if (heldAtClog) {
+        position.x += (particle.grainIndex % 4 - 1.5) * 3;
+        position.y -= Math.floor(particle.grainIndex / 4) * 3;
+      }
       const collidedTransfer = position.segment.transferLabel &&
         state.transferZones.find((zone) => zone.label === position.segment.transferLabel && zone.active);
 
@@ -233,14 +246,14 @@
       stableFor: 0,
       flowStarted: false,
       selected: 0,
-      lanes,
+      lanes: lanes.map((lane) => ({ ...lane, clogProgress: 0 })),
       grainRoutes,
       grains: createGrainParticles(grainRoutes),
       transferZones: transferLayout.map((zone) => ({ ...zone, collisionRadius: 16, contactFor: 0, active: false, mismatch: false }))
     };
     previousTime = 0;
     message.hidden = true;
-    liveStatus.textContent = "Match every conveyor to exactly 120 px/s. + increases resistance; − decreases it.";
+    liveStatus.textContent = "Line 02 auger clogged. Boost above 120 px/s briefly to clear it, then return to target speed.";
     updateHud();
   }
 
@@ -263,6 +276,21 @@
 
   function inflowRateForResistance(resistance) {
     return maxInflowRate / resistance;
+  }
+
+  function updateHopperClogs(delta) {
+    for (const lane of state.lanes) {
+      if (!lane.clogged) continue;
+      const speed = conveyorSpeedForResistance(lane.resistance);
+      if (speed <= targetSpeed) continue;
+
+      lane.clogProgress += delta * (speed / targetSpeed - 1);
+      if (lane.clogProgress >= 1.25) {
+        lane.clogged = false;
+        lane.clogProgress = 1.25;
+        liveStatus.textContent = `Line ${lane.label} auger cleared. Return its conveyor to exactly ${targetSpeed} px/s.`;
+      }
+    }
   }
 
   function updateHud() {
@@ -315,13 +343,17 @@
     state.stableFor = 0;
     const directionText = direction > 0 ? "slowed" : "sped up";
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
-    liveStatus.textContent = `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${speed === targetSpeed ? " · MATCH" : " · target is 120 px/s"}.`;
+    const clogHint = lane.clogged
+      ? speed > targetSpeed ? " · CLEARING AUGER" : " · BOOST ABOVE 120 PX/S TO CLEAR AUGER"
+      : speed === targetSpeed ? " · MATCH" : " · target is 120 px/s";
+    liveStatus.textContent = `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}.`;
     updateHud();
   }
 
   function update(delta) {
     if (state.mode !== "playing") return;
     state.elapsed += delta;
+    updateHopperClogs(delta);
     updateGrainParticles(delta);
     if (state.elapsed < startupGrace) {
       updateHud();
@@ -329,7 +361,10 @@
     }
     if (!state.flowStarted) {
       state.flowStarted = true;
-      liveStatus.textContent = "Feed is live. Match every conveyor to exactly 120 px/s to clear the transfers.";
+      const cloggedLane = state.lanes.find((lane) => lane.clogged);
+      liveStatus.textContent = cloggedLane
+        ? `Feed is live. Clear line ${cloggedLane.label}'s auger with a brief speed boost, then match every belt to 120 px/s.`
+        : "Feed is live. Match every conveyor to exactly 120 px/s to clear the transfers.";
     }
 
     let activeCollision = null;
@@ -373,7 +408,7 @@
     let failedLane = null;
 
     for (const lane of state.lanes) {
-      const rate = inflowRateForResistance(lane.resistance) - augerRate;
+      const rate = inflowRateForResistance(lane.resistance) - (lane.clogged ? 0 : augerRate);
       lane.fill += rate * delta;
       if (lane.fill <= 0 || lane.fill >= 100) {
         lane.fill = Math.max(0, Math.min(100, lane.fill));
@@ -803,6 +838,22 @@
       ctx.ellipse(spiralX, augerY, 4.5, 5, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+    if (lane.clogged) {
+      ctx.fillStyle = "#9c4e35";
+      roundedRect(lane.hopperX - 10, augerY - 7, 20, 14, 3);
+      ctx.fill();
+      ctx.strokeStyle = "#f0b765";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lane.hopperX - 6, augerY - 3);
+      ctx.lineTo(lane.hopperX + 6, augerY + 3);
+      ctx.moveTo(lane.hopperX + 6, augerY - 3);
+      ctx.lineTo(lane.hopperX - 6, augerY + 3);
+      ctx.stroke();
+      ctx.fillStyle = "#f0b765";
+      ctx.font = '600 6px Consolas, "Courier New", monospace';
+      ctx.fillText(`CLEAR ${Math.floor(lane.clogProgress / 1.25 * 100)}%`, lane.hopperX, augerY + 17);
+    }
     ctx.fillStyle = "#c2b58b";
     ctx.beginPath();
     ctx.arc(lane.hopperX - 34, augerY, 4, 0, Math.PI * 2);
@@ -906,7 +957,8 @@
 
     ctx.fillStyle = "#9da28d";
     ctx.font = '500 6px Consolas, "Courier New", monospace';
-    ctx.fillText("AUGER ON", x + 122, y + 14);
+    ctx.fillStyle = lane.clogged ? "#f0a36a" : "#9da28d";
+    ctx.fillText(lane.clogged ? "AUGER CLOG" : "AUGER ON", x + 122, y + 14);
     ctx.restore();
 
     if (selected) {
