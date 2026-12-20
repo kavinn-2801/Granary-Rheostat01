@@ -37,6 +37,10 @@
             <span class="hud-value"><span id="sync-count">1</span><span class="hud-divider"> / </span>3</span>
           </div>
           <div class="hud-stat">
+            <span class="hud-label" title="+100 per first exact line match, +10 per stable second, +500 for a completed shift">SCORE</span>
+            <span class="hud-value" id="score">100</span>
+          </div>
+          <div class="hud-stat">
             <span class="hud-label">MOVES LEFT</span>
             <span class="hud-value"><span id="moves-left">7</span><span class="hud-divider"> / </span><span id="move-budget">7</span></span>
           </div>
@@ -54,6 +58,22 @@
           </div>
         </div>
 
+        <div class="telemetry-strip">
+          <div class="level-progress">
+            <div class="level-progress-heading">
+              <span class="telemetry-label">LEVEL PROGRESS</span>
+              <span class="level-progress-value" id="level-progress-value">0%</span>
+            </div>
+            <div class="level-progress-track" id="level-progress-track" role="progressbar" aria-label="Shift synchronization progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span class="level-progress-fill" id="level-progress-fill"></span>
+            </div>
+          </div>
+          <div class="collision-monitor">
+            <span class="telemetry-label">TRANSFER STATUS</span>
+            <span class="collision-status" id="collision-status" data-state="warning" aria-live="polite">Checking transfer speeds</span>
+          </div>
+        </div>
+
         <div class="canvas-wrap">
           <canvas id="game" aria-label="Terraced grain elevator with three interconnected silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Each shift has seven rheostat adjustments. Adjustments that produce exactly 120 pixels per second refund one move; approximate speeds do not. Line 02 starts with a clogged auger: briefly boost its conveyor above 120 pixels per second to clear it, then return to the target speed. Advanced shifts animate and cycle the clog through sweep, bob, and orbit patterns."></canvas>
           <div class="screen-message" id="screen-message" hidden>
@@ -64,7 +84,7 @@
           </div>
         </div>
 
-        <div class="mouse-controls" role="group" aria-label="Mouse rheostat controls">
+        <div class="mouse-controls" role="group" aria-label="Live rheostat readings and mouse controls">
           <div class="mouse-lane">
             <button class="mouse-select" id="select-line-0" type="button" data-lane-select="0" aria-pressed="true">
               <span class="mouse-line">LINE 01 · WEST BIN</span>
@@ -108,7 +128,7 @@
         </footer>
       </section>
 
-      <p class="page-note">7 MOVES PER SHIFT · EXACT MATCH REFUNDS · TARGET 120 PX/S <span>✦</span></p>
+      <p class="page-note">SCORE: +100/MATCH · +10/SEC STABLE · +500/CLEAR · 7-MOVE SHIFT <span>✦</span></p>
     </main>
   </body>
 </html>

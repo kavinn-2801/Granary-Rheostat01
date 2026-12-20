@@ -5,8 +5,13 @@
   const syncCount = document.querySelector("#sync-count");
   const stableTimeDisplay = document.querySelector("#stable-time");
   const timerDisplay = document.querySelector("#timer");
+  const scoreDisplay = document.querySelector("#score");
   const movesLeftDisplay = document.querySelector("#moves-left");
   const moveBudgetDisplay = document.querySelector("#move-budget");
+  const levelProgressTrack = document.querySelector("#level-progress-track");
+  const levelProgressFill = document.querySelector("#level-progress-fill");
+  const levelProgressValue = document.querySelector("#level-progress-value");
+  const collisionStatus = document.querySelector("#collision-status");
   const liveStatus = document.querySelector("#live-status");
   const mouseControls = document.querySelector(".mouse-controls");
   const message = document.querySelector("#screen-message");
@@ -255,6 +260,7 @@
       mode: "playing",
       elapsed: 0,
       stableFor: 0,
+      score: lanes.filter((lane) => conveyorSpeedForResistance(lane.resistance) === targetSpeed).length * 100,
       movesRemaining: moveBudget,
       flowStarted: false,
       selected: 0,
@@ -264,7 +270,8 @@
         clogProgress: 0,
         clogOffsetX: 0,
         clogOffsetY: 0,
-        clogPatternName: "STATIC"
+        clogPatternName: "STATIC",
+        matchScoreAwarded: conveyorSpeedForResistance(lane.resistance) === targetSpeed
       })),
       grainRoutes,
       grains: createGrainParticles(grainRoutes),
@@ -347,8 +354,24 @@
     syncCount.textContent = String(state.lanes.filter(isAtTargetSpeed).length);
     stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
     timerDisplay.textContent = formatTime(state.elapsed);
+    scoreDisplay.textContent = String(Math.floor(state.score));
     movesLeftDisplay.textContent = String(state.movesRemaining);
     moveBudgetDisplay.textContent = String(moveBudget);
+    const progress = Math.min(100, Math.floor(state.stableFor / targetStability * 100));
+    levelProgressFill.style.width = `${progress}%`;
+    levelProgressValue.textContent = `${progress}%`;
+    levelProgressTrack.setAttribute("aria-valuenow", String(progress));
+    const activeZone = state.transferZones.find((zone) => zone.active);
+    const mismatchedZones = state.transferZones.filter((zone) =>
+      !isAtTargetSpeed(state.lanes[zone.leftLane]) || !isAtTargetSpeed(state.lanes[zone.rightLane])
+    );
+    const collisionMessage = activeZone
+      ? { state: "danger", text: `COLLISION WARNING · TRANSFER ${activeZone.label}` }
+      : mismatchedZones.length
+        ? { state: "warning", text: `SPEED MISMATCH · TRANSFER ${mismatchedZones.map((zone) => zone.label).join(", ")}` }
+        : { state: "clear", text: "TRANSFER COLLISIONS CLEAR" };
+    if (collisionStatus.textContent !== collisionMessage.text) collisionStatus.textContent = collisionMessage.text;
+    if (collisionStatus.dataset.state !== collisionMessage.state) collisionStatus.dataset.state = collisionMessage.state;
     state.lanes.forEach((lane, index) => {
       const selectButton = document.querySelector(`#select-line-${index}`);
       const resistanceReadout = document.querySelector(`#resistance-readout-${index}`);
@@ -400,6 +423,10 @@
     state.stableFor = 0;
     const exactMatch = isAtTargetSpeed(lane);
     if (exactMatch) state.movesRemaining = Math.min(moveBudget, state.movesRemaining + 1);
+    if (exactMatch && !lane.matchScoreAwarded) {
+      state.score += 100;
+      lane.matchScoreAwarded = true;
+    }
     const directionText = direction > 0 ? "slowed" : "sped up";
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
     const clogHint = lane.clogged
@@ -501,10 +528,16 @@
     }
 
     const balanced = !activeCollision && isShiftReady();
-    state.stableFor = balanced ? state.stableFor + delta : 0;
+    if (balanced) {
+      state.stableFor += delta;
+      state.score += delta * 10;
+    } else {
+      state.stableFor = 0;
+    }
     updateHud();
 
     if (state.stableFor >= targetStability) {
+      state.score += 500;
       finish(
         "SHIFT COMPLETE",
         "Speed synchronized.",
