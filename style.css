@@ -253,7 +253,8 @@ h1 span {
 }
 
 .mouse-line,
-.mouse-flow {
+.mouse-resistance,
+.mouse-speed {
   font-family: Consolas, "Courier New", monospace;
   font-variant-numeric: tabular-nums;
 }
@@ -267,10 +268,23 @@ h1 span {
   white-space: nowrap;
 }
 
-.mouse-flow {
+.mouse-resistance {
   color: #f0c46e;
   font-size: 12px;
   font-weight: 600;
+  font-family: Consolas, "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.mouse-readings {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mouse-speed {
+  color: #a7b09d;
+  font-size: 9px;
 }
 
 .mouse-stepper {
@@ -517,6 +531,12 @@ kbd {
     align-items: center;
     justify-content: space-between;
     padding: 8px 10px;
+  }
+
+  .mouse-readings {
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .mouse-line {

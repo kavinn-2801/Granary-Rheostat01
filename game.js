@@ -15,11 +15,14 @@
   const world = { width: 960, height: 540 };
   const safeMinimum = 20;
   const safeMaximum = 80;
-  const targetFlow = 2;
+  const minResistance = 1;
+  const maxResistance = 4;
+  const targetResistance = 2;
   const targetStability = 15;
   const startupGrace = 10;
-  const inflowRates = [0, 8, 12, 16];
-  const augerRate = 12;
+  const maxConveyorSpeed = 240;
+  const maxInflowRate = 12;
+  const augerRate = 6;
   const dust = Array.from({ length: 68 }, (_, index) => ({
     x: (index * 173 + 61) % world.width,
     y: (index * 97 + 23) % world.height,
@@ -32,21 +35,21 @@
       siloX: 160, siloTop: 66, siloBottom: 242, siloWidth: 108, coneBottom: 294, outletY: 307,
       hopperX: 250, hopperTop: 319, panelX: 38, panelY: 389,
       path: [{ x: 160, y: 306 }, { x: 160, y: 323 }, { x: 210, y: 323 }, { x: 244, y: 330 }],
-      fill: 58, flow: 3
+      fill: 58, resistance: 1
     },
     {
       label: "02", name: "MID BIN", tierX: 320, tierTop: 302, tierWidth: 320,
       siloX: 480, siloTop: 37, siloBottom: 207, siloWidth: 108, coneBottom: 258, outletY: 271,
       hopperX: 560, hopperTop: 273, panelX: 358, panelY: 343,
       path: [{ x: 480, y: 270 }, { x: 480, y: 277 }, { x: 520, y: 277 }, { x: 554, y: 284 }],
-      fill: 42, flow: 1
+      fill: 42, resistance: 4
     },
     {
       label: "03", name: "EAST BIN", tierX: 640, tierTop: 256, tierWidth: 320,
       siloX: 800, siloTop: 8, siloBottom: 161, siloWidth: 108, coneBottom: 212, outletY: 225,
       hopperX: 870, hopperTop: 227, panelX: 678, panelY: 297,
       path: [{ x: 800, y: 224 }, { x: 800, y: 231 }, { x: 836, y: 231 }, { x: 864, y: 238 }],
-      fill: 53, flow: 2
+      fill: 53, resistance: 2
     }
   ];
   const transferLayout = [
@@ -65,12 +68,12 @@
       stableFor: 0,
       flowStarted: false,
       selected: 0,
-      lanes: laneLayout.map((lane) => ({ ...lane, fill: lane.fill, flow: lane.flow })),
+      lanes: laneLayout.map((lane) => ({ ...lane, fill: lane.fill, resistance: lane.resistance })),
       transferZones: transferLayout.map((zone) => ({ ...zone, contactFor: 0, active: false }))
     };
     previousTime = 0;
     message.hidden = true;
-    liveStatus.textContent = "Prime the three lines at FLOW 02 during the 10-second start-up. Select a line card or click its canvas panel.";
+    liveStatus.textContent = "Select a silo. + increases coil resistance and slows its belt; − decreases resistance and speeds it up.";
     updateHud();
   }
 
@@ -83,20 +86,30 @@
     return lane.fill >= safeMinimum && lane.fill <= safeMaximum;
   }
 
+  function conveyorSpeedForResistance(resistance) {
+    return maxConveyorSpeed / resistance;
+  }
+
+  function inflowRateForResistance(resistance) {
+    return maxInflowRate / resistance;
+  }
+
   function updateHud() {
     safeCount.textContent = String(state.lanes.filter(isSafe).length);
     stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
     timerDisplay.textContent = formatTime(state.elapsed);
     state.lanes.forEach((lane, index) => {
       const selectButton = document.querySelector(`#select-line-${index}`);
-      const flowReadout = document.querySelector(`#flow-readout-${index}`);
+      const resistanceReadout = document.querySelector(`#resistance-readout-${index}`);
+      const speedReadout = document.querySelector(`#speed-readout-${index}`);
       selectButton.setAttribute("aria-pressed", String(index === state.selected));
       selectButton.disabled = state.mode !== "playing";
-      flowReadout.textContent = `FLOW ${String(lane.flow).padStart(2, "0")}`;
+      resistanceReadout.textContent = `R ${lane.resistance} Ω`;
+      speedReadout.textContent = `${Math.round(conveyorSpeedForResistance(lane.resistance))} px/s`;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="-1"]`).disabled =
-        state.mode !== "playing" || lane.flow === 0;
+        state.mode !== "playing" || lane.resistance === minResistance;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="1"]`).disabled =
-        state.mode !== "playing" || lane.flow === 3;
+        state.mode !== "playing" || lane.resistance === maxResistance;
     });
   }
 
@@ -114,18 +127,19 @@
     if (state.mode !== "playing" || index < 0 || index >= state.lanes.length) return;
     state.selected = index;
     const lane = state.lanes[index];
-    liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · FLOW ${String(lane.flow).padStart(2, "0")}.`;
+    liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · R ${lane.resistance} Ω · ${Math.round(conveyorSpeedForResistance(lane.resistance))} px/s.`;
     updateHud();
   }
 
-  function adjustFlow(direction) {
+  function adjustResistance(direction) {
     if (state.mode !== "playing") return;
     const lane = state.lanes[state.selected];
-    const nextFlow = Math.max(0, Math.min(3, lane.flow + direction));
-    if (nextFlow === lane.flow) return;
-    lane.flow = nextFlow;
+    const nextResistance = Math.max(minResistance, Math.min(maxResistance, lane.resistance + direction));
+    if (nextResistance === lane.resistance) return;
+    lane.resistance = nextResistance;
     state.stableFor = 0;
-    liveStatus.textContent = `Line ${lane.label} set to FLOW ${String(lane.flow).padStart(2, "0")}. Keep its hopper in the green band.`;
+    const directionText = direction > 0 ? "slowed" : "sped up";
+    liveStatus.textContent = `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${Math.round(conveyorSpeedForResistance(lane.resistance))} px/s.`;
     updateHud();
   }
 
@@ -138,19 +152,21 @@
     }
     if (!state.flowStarted) {
       state.flowStarted = true;
-      liveStatus.textContent = "Feed is live. Keep each hopper in the green and hold all lines at FLOW 02.";
+      liveStatus.textContent = "Feed is live. Keep all hoppers green with each rheostat at 2 Ω.";
     }
 
     let activeCollision = null;
     for (const zone of state.transferZones) {
-      const colliding = state.lanes[zone.leftLane].flow === 3 && state.lanes[zone.rightLane].flow === 3;
+      const colliding =
+        state.lanes[zone.leftLane].resistance === minResistance &&
+        state.lanes[zone.rightLane].resistance === minResistance;
       if (colliding) {
         zone.contactFor += delta;
-        if (!zone.active) liveStatus.textContent = `Collision warning at transfer ${zone.label}. Reduce one of the adjacent feeds.`;
+        if (!zone.active) liveStatus.textContent = `Collision warning at transfer ${zone.label}. Increase resistance on one adjacent line.`;
         zone.active = true;
         activeCollision = zone;
       } else {
-        if (zone.active) liveStatus.textContent = `Transfer ${zone.label} cleared. Keep adjacent feeds below MAX.`;
+        if (zone.active) liveStatus.textContent = `Transfer ${zone.label} cleared. Keep adjacent belts below maximum speed.`;
         zone.active = false;
         zone.contactFor = 0;
       }
@@ -162,8 +178,8 @@
         finish(
           "TRANSFER JAM",
           "Conveyor collision.",
-          `Both feeds hit MAX at transfer ${activeCollision.label}.`,
-          `Transfer ${activeCollision.label} jammed when adjacent grain feeds collided. Reset and reduce one feed.`
+          `Both conveyors reached maximum speed at transfer ${activeCollision.label}.`,
+          `Transfer ${activeCollision.label} jammed when adjacent grain feeds collided. Increase resistance on one line.`
         );
         updateHud();
         return;
@@ -172,7 +188,7 @@
     let failedLane = null;
 
     for (const lane of state.lanes) {
-      const rate = inflowRates[lane.flow] - augerRate;
+      const rate = inflowRateForResistance(lane.resistance) - augerRate;
       lane.fill += rate * delta;
       if (lane.fill <= 0 || lane.fill >= 100) {
         lane.fill = Math.max(0, Math.min(100, lane.fill));
@@ -193,16 +209,16 @@
       return;
     }
 
-    const balanced = !activeCollision && state.lanes.every((lane) => lane.flow === targetFlow && isSafe(lane));
+    const balanced = !activeCollision && state.lanes.every((lane) => lane.resistance === targetResistance && isSafe(lane));
     state.stableFor = balanced ? state.stableFor + delta : 0;
     updateHud();
 
     if (state.stableFor >= targetStability) {
       finish(
         "SHIFT COMPLETE",
-        "Flow balanced.",
-        `All three lines held steady for ${targetStability} seconds.`,
-        "Shift complete. All three hoppers stayed within their safe operating range."
+        "Resistance balanced.",
+        `All three conveyors held at ${targetResistance} Ω for ${targetStability} seconds.`,
+        "Shift complete. All three hoppers stayed in range at the target coil resistance."
       );
     }
   }
@@ -399,6 +415,7 @@
     const x = lane.tierX + 12;
     const y = lane.tierTop - 8;
     const width = lane.tierWidth - 24;
+    const conveyorSpeed = conveyorSpeedForResistance(lane.resistance);
     ctx.fillStyle = "#202a27";
     ctx.fillRect(x, y, width, 15);
     ctx.fillStyle = "#9c997e";
@@ -424,7 +441,7 @@
     ctx.clip();
     ctx.strokeStyle = "rgba(227, 210, 160, 0.36)";
     ctx.lineWidth = 1;
-    const offset = (time * 0.035) % 24;
+    const offset = (time * conveyorSpeed / 1000 * 0.4) % 24;
     for (let stripeX = x - 24 + offset; stripeX < x + width; stripeX += 24) {
       ctx.beginPath();
       ctx.moveTo(stripeX, y + 2);
@@ -433,9 +450,10 @@
     }
     ctx.restore();
 
+    const grainCount = Math.max(1, Math.ceil(inflowRateForResistance(lane.resistance) / 3));
     ctx.fillStyle = "#c2924d";
-    for (let grain = 0; grain < lane.flow + 1; grain += 1) {
-      const grainX = x + ((time * (0.025 + lane.flow * 0.01) + grain * 59 + Number(lane.label) * 23) % width);
+    for (let grain = 0; grain < grainCount; grain += 1) {
+      const grainX = x + ((time * conveyorSpeed / 1000 + grain * 59 + Number(lane.label) * 23) % width);
       ctx.beginPath();
       ctx.ellipse(grainX, y + 4 + Math.sin(grainX) * 1.4, 3.2, 1.8, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -477,14 +495,13 @@
       ctx.stroke();
     }
 
-    const flow = Math.max(
-      state.lanes[zone.leftLane].flow,
-      state.lanes[zone.rightLane].flow
-    );
-    if (flow > 0) {
-      const grainCount = flow + 1;
+    const adjacentLanes = [state.lanes[zone.leftLane], state.lanes[zone.rightLane]];
+    const conveyorSpeed = Math.max(...adjacentLanes.map((lane) => conveyorSpeedForResistance(lane.resistance)));
+    const grainCount = Math.max(1, Math.ceil(Math.max(...adjacentLanes.map((lane) => inflowRateForResistance(lane.resistance))) / 3));
+    if (grainCount > 0) {
       for (let grain = 0; grain < grainCount; grain += 1) {
-        const amount = (time * (0.00007 + flow * 0.000035) + grain / grainCount) % 1;
+        const length = Math.hypot(dx, dy);
+        const amount = (time * conveyorSpeed / (1000 * length * 2) + grain / grainCount) % 1;
         const x = zone.start.x + dx * amount;
         const y = zone.start.y + dy * amount;
         ctx.fillStyle = zone.active ? "#ff8b57" : "#f2c46f";
@@ -560,7 +577,7 @@
     ctx.stroke();
     ctx.lineCap = "butt";
 
-    if (lane.flow === 0) return;
+    const conveyorSpeed = conveyorSpeedForResistance(lane.resistance);
     const segmentLengths = [];
     let totalLength = 0;
     for (let index = 1; index < lane.path.length; index += 1) {
@@ -571,8 +588,8 @@
       totalLength += length;
     }
 
-    const grainCount = lane.flow + 2;
-    const progress = (time * (0.00012 + lane.flow * 0.00007)) % 1;
+    const grainCount = Math.max(2, Math.ceil(inflowRateForResistance(lane.resistance) / 2));
+    const progress = (time * conveyorSpeed / (1000 * totalLength * 3)) % 1;
     for (let grain = 0; grain < grainCount; grain += 1) {
       let distance = ((progress + grain / grainCount) % 1) * totalLength;
       let segment = 0;
@@ -689,9 +706,9 @@
     ctx.fillRect(x + 10, y + 22, 66, 19);
     ctx.fillStyle = "#d4cda9";
     ctx.font = '500 10px Consolas, "Courier New", monospace';
-    ctx.fillText(`FLOW 0${lane.flow}`, x + 16, y + 35);
+    ctx.fillText(`R ${lane.resistance} Ω`, x + 16, y + 35);
 
-    const ledColor = lane.flow === targetFlow ? "#a4d184" : "#e5a455";
+    const ledColor = lane.resistance === targetResistance ? "#a4d184" : "#e5a455";
     ctx.fillStyle = "#161d19";
     ctx.beginPath();
     ctx.arc(x + 89, y + 31, 5, 0, Math.PI * 2);
@@ -715,16 +732,17 @@
     ctx.beginPath();
     ctx.arc(dialX, dialY, 14, 0, Math.PI * 2);
     ctx.stroke();
-    for (let mark = 0; mark < 4; mark += 1) {
+    const resistanceIndex = lane.resistance - minResistance;
+    for (let mark = 0; mark <= maxResistance - minResistance; mark += 1) {
       const angle = -Math.PI * 0.75 + mark * Math.PI * 0.5;
-      ctx.strokeStyle = mark <= lane.flow ? "#e1b45f" : "#687064";
+      ctx.strokeStyle = mark <= resistanceIndex ? "#e1b45f" : "#687064";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(dialX + Math.cos(angle) * 20, dialY + Math.sin(angle) * 20);
       ctx.lineTo(dialX + Math.cos(angle) * 23, dialY + Math.sin(angle) * 23);
       ctx.stroke();
     }
-    const needleAngle = -Math.PI * 0.75 + lane.flow * Math.PI * 0.5;
+    const needleAngle = -Math.PI * 0.75 + resistanceIndex * Math.PI * 0.5;
     ctx.strokeStyle = "#f4c66e";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -840,8 +858,8 @@
     if (laneIndex < 0) return;
     selectLane(laneIndex);
     const lane = state.lanes[laneIndex];
-    if (x < lane.panelX + 48) adjustFlow(-1);
-    else if (x > lane.panelX + 105) adjustFlow(1);
+    if (x < lane.panelX + 48) adjustResistance(-1);
+    else if (x > lane.panelX + 105) adjustResistance(1);
   }
 
   mouseControls.addEventListener("click", (event) => {
@@ -854,7 +872,7 @@
     const adjustButton = event.target.closest("[data-lane-adjust]");
     if (!adjustButton || state.mode !== "playing") return;
     selectLane(Number(adjustButton.dataset.laneAdjust));
-    adjustFlow(Number(adjustButton.dataset.direction));
+    adjustResistance(Number(adjustButton.dataset.direction));
   });
 
   function togglePause() {
@@ -888,8 +906,8 @@
       return;
     }
 
-    if (["KeyA", "ArrowLeft", "ArrowDown"].includes(event.code)) adjustFlow(-1);
-    if (["KeyD", "ArrowRight", "ArrowUp"].includes(event.code)) adjustFlow(1);
+    if (["KeyA", "ArrowLeft", "ArrowDown"].includes(event.code)) adjustResistance(-1);
+    if (["KeyD", "ArrowRight", "ArrowUp"].includes(event.code)) adjustResistance(1);
   });
 
   canvas.addEventListener("pointerdown", adjustPanelAt);
