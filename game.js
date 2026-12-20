@@ -78,25 +78,31 @@
       moveBudget: 12,
       startupGrace: 20,
       augerRate: 6,
+      clogCycleDuration: 6,
+      clogMovementIntensity: 1,
+      grainPattern: "steady",
       lanes: laneLayout,
       transfers: transferLayout
     },
     {
-      name: "CROSS-FLOW",
-      objective: "Clear the moving auger, match every belt to 80 px/s, and hold safe flow for 20 seconds.",
-      completionText: "All three belts matched 80 px/s, the moving auger cleared, and hopper levels stayed safe for 20 seconds.",
+      name: "HIGH PRESSURE",
+      objective: "Synchronize all three belts across both transfers at 80 px/s. Clear two moving augers under a 3-move budget; exact matches refund one. Grain arrives in bursts. Hold safe flow for 20 seconds.",
+      completionText: "Both transfers stayed collision-free, both moving augers cleared, all three belts matched 80 px/s, and hopper levels stayed safe for 20 seconds.",
       targetResistance: 3,
       targetStability: 20,
-      moveBudget: 6,
-      startupGrace: 10,
+      moveBudget: 3,
+      startupGrace: 5.5,
       augerRate: 4,
+      clogCycleDuration: 2.6,
+      clogMovementIntensity: 1.65,
+      grainPattern: "burst",
       lanes: [
         {
           label: "01", name: "WEST BIN", tierX: 0, tierTop: 354, tierWidth: 300,
           siloX: 140, siloTop: 70, siloBottom: 240, siloWidth: 108, coneBottom: 290, outletY: 303,
           hopperX: 245, hopperTop: 316, panelX: 28, panelY: 395,
           path: [{ x: 140, y: 302 }, { x: 140, y: 319 }, { x: 192, y: 319 }, { x: 238, y: 327 }],
-          fill: 58, resistance: 1
+          fill: 58, resistance: 2
         },
         {
           label: "02", name: "MID BIN", tierX: 300, tierTop: 298, tierWidth: 330,
@@ -110,7 +116,7 @@
           siloX: 820, siloTop: 8, siloBottom: 160, siloWidth: 108, coneBottom: 210, outletY: 223,
           hopperX: 872, hopperTop: 212, panelX: 690, panelY: 280,
           path: [{ x: 820, y: 222 }, { x: 820, y: 230 }, { x: 850, y: 230 }, { x: 866, y: 237 }],
-          fill: 53, resistance: 2
+          fill: 53, resistance: 4, clogged: true
         }
       ],
       transfers: [
@@ -127,6 +133,9 @@
       moveBudget: 5,
       startupGrace: 10,
       augerRate: 3,
+      clogCycleDuration: 5.25,
+      clogMovementIntensity: 1.2,
+      grainPattern: "steady",
       lanes: [
         {
           label: "01", name: "WEST BIN", tierX: 0, tierTop: 350, tierWidth: 340,
@@ -303,21 +312,23 @@
     });
   }
 
-  function createGrainParticles(routes) {
+  function createGrainParticles(routes, pattern) {
     const particles = [];
-    const particlesPerRoute = 8;
+    const offsets = pattern === "burst"
+      ? [0, 0.025, 0.05, 0.075, 0.45, 0.475, 0.5, 0.525, 0.9, 0.925, 0.95, 0.975]
+      : Array.from({ length: 8 }, (_, index) => index / 8);
 
     routes.forEach((route, routeIndex) => {
       const routeLength = route.reduce((total, segment) => total + segment.length, 0);
-      for (let grain = 0; grain < particlesPerRoute; grain += 1) {
-        let distance = routeLength * grain / particlesPerRoute;
+      offsets.forEach((offset, grain) => {
+        let distance = routeLength * offset;
         let segmentIndex = 0;
         while (segmentIndex < route.length - 1 && distance >= route[segmentIndex].length) {
           distance -= route[segmentIndex].length;
           segmentIndex += 1;
         }
         particles.push({ routeIndex, segmentIndex, distance, respawn: 0, grainIndex: grain });
-      }
+      });
     });
 
     return particles;
@@ -456,6 +467,8 @@
       moveBudget: level.moveBudget,
       startupGrace: level.startupGrace,
       augerRate: level.augerRate,
+      clogCycleDuration: level.clogCycleDuration,
+      clogMovementIntensity: level.clogMovementIntensity,
       lanes: lanes.map((lane) => ({
         ...lane,
         clogProgress: 0,
@@ -468,7 +481,7 @@
         blockageSoundPlayed: false
       })),
       grainRoutes,
-      grains: createGrainParticles(grainRoutes),
+      grains: createGrainParticles(grainRoutes, level.grainPattern),
       transferZones: level.transfers.map((zone) => ({ ...zone, collisionRadius: 16, contactFor: 0, active: false, mismatch: false }))
     };
     previousTime = 0;
@@ -530,10 +543,10 @@
 
       if (state.levelNumber >= 2) {
         const patterns = ["SWEEP", "BOB", "ORBIT"];
-        const patternDuration = Math.max(3.5, 6 - (state.levelNumber - 2) * 0.75);
+        const patternDuration = state.clogCycleDuration;
         const cycle = Math.floor(state.elapsed / patternDuration);
         const phase = (state.elapsed % patternDuration) / patternDuration * Math.PI * 2;
-        const intensity = Math.min(1.8, 1 + (state.levelNumber - 2) * 0.2);
+        const intensity = state.clogMovementIntensity;
         lane.clogPatternName = patterns[cycle % patterns.length];
         if (lane.clogPatternName === "SWEEP") {
           lane.clogOffsetX = Math.sin(phase) * 15 * intensity;
@@ -571,6 +584,7 @@
     moveBudgetDisplay.textContent = String(state.moveBudget);
     levelObjectiveDisplay.textContent = state.objective;
     mouseControls.classList.toggle("tutorial-controls", state.levelNumber === 1);
+    mouseControls.classList.toggle("pressure-controls", state.levelNumber === 2);
     tutorialGuide.hidden = state.levelNumber !== 1;
     if (!tutorialGuide.hidden) {
       const instruction = tutorialInstruction();
