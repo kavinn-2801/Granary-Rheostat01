@@ -843,9 +843,7 @@
       );
       return;
     }
-    liveStatus.textContent = state.movesRemaining === 0
-      ? `Move budget used. Hold all three conveyors at exactly ${state.targetSpeed} px/s to finish the level.`
-      : `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}${refundHint}${feedbackHint} · ${state.movesRemaining} moves left.`;
+    liveStatus.textContent = `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}${refundHint}${feedbackHint} · ${state.movesRemaining} moves left.`;
     updateHud();
   }
 
