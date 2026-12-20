@@ -5,6 +5,7 @@
   const syncCount = document.querySelector("#sync-count");
   const stableTimeDisplay = document.querySelector("#stable-time");
   const timerDisplay = document.querySelector("#timer");
+  const movesLeftDisplay = document.querySelector("#moves-left");
   const liveStatus = document.querySelector("#live-status");
   const mouseControls = document.querySelector(".mouse-controls");
   const message = document.querySelector("#screen-message");
@@ -22,6 +23,7 @@
   const maxResistance = 4;
   const targetSpeed = 120;
   const targetStability = 15;
+  const moveBudget = 7;
   const startupGrace = 10;
   const maxConveyorSpeed = 240;
   const maxInflowRate = 12;
@@ -252,6 +254,7 @@
       mode: "playing",
       elapsed: 0,
       stableFor: 0,
+      movesRemaining: moveBudget,
       flowStarted: false,
       selected: 0,
       shiftNumber,
@@ -268,7 +271,7 @@
     };
     previousTime = 0;
     message.hidden = true;
-    liveStatus.textContent = "Line 02 auger clogged. Boost above 120 px/s briefly to clear it, then return to target speed.";
+    liveStatus.textContent = `Line 02 auger clogged. Clear it with a brief speed boost, match the target, and plan within ${moveBudget} adjustments.`;
     shiftLabel.textContent = `MILL 04 · SHIFT ${String(shiftNumber).padStart(2, "0")}${shiftNumber >= 2 ? " · ADVANCED" : " · STANDARD"}`;
     updateHud();
   }
@@ -288,6 +291,10 @@
 
   function isAtTargetSpeed(lane) {
     return conveyorSpeedForResistance(lane.resistance) === targetSpeed;
+  }
+
+  function isShiftReady() {
+    return state.lanes.every((lane) => isAtTargetSpeed(lane) && isSafe(lane) && !lane.clogged);
   }
 
   function inflowRateForResistance(resistance) {
@@ -339,6 +346,7 @@
     syncCount.textContent = String(state.lanes.filter(isAtTargetSpeed).length);
     stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
     timerDisplay.textContent = formatTime(state.elapsed);
+    movesLeftDisplay.textContent = String(state.movesRemaining);
     state.lanes.forEach((lane, index) => {
       const selectButton = document.querySelector(`#select-line-${index}`);
       const resistanceReadout = document.querySelector(`#resistance-readout-${index}`);
@@ -350,9 +358,9 @@
       speedReadout.textContent = `${speed} px/s`;
       speedReadout.dataset.speedMatch = String(speed === targetSpeed);
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="-1"]`).disabled =
-        state.mode !== "playing" || lane.resistance === minResistance;
+        state.mode !== "playing" || state.movesRemaining === 0 || lane.resistance === minResistance;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="1"]`).disabled =
-        state.mode !== "playing" || lane.resistance === maxResistance;
+        state.mode !== "playing" || state.movesRemaining === 0 || lane.resistance === maxResistance;
     });
   }
 
@@ -378,17 +386,33 @@
 
   function adjustResistance(direction) {
     if (state.mode !== "playing") return;
+    if (state.movesRemaining === 0) {
+      liveStatus.textContent = "No rheostat adjustments remain. Reset to retry this shift.";
+      return;
+    }
     const lane = state.lanes[state.selected];
     const nextResistance = Math.max(minResistance, Math.min(maxResistance, lane.resistance + direction));
     if (nextResistance === lane.resistance) return;
     lane.resistance = nextResistance;
+    state.movesRemaining -= 1;
     state.stableFor = 0;
     const directionText = direction > 0 ? "slowed" : "sped up";
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
     const clogHint = lane.clogged
       ? speed > targetSpeed ? " · CLEARING AUGER" : " · BOOST ABOVE 120 PX/S TO CLEAR AUGER"
       : speed === targetSpeed ? " · MATCH" : " · target is 120 px/s";
-    liveStatus.textContent = `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}.`;
+    if (state.movesRemaining === 0 && !isShiftReady()) {
+      finish(
+        "SHIFT LOST",
+        "Move budget exhausted.",
+        "No adjustments remain to clear the auger and synchronize every conveyor.",
+        "Move budget exhausted. Reset and plan your rheostat adjustments."
+      );
+      return;
+    }
+    liveStatus.textContent = state.movesRemaining === 0
+      ? "Move budget used. Hold all three conveyors at exactly 120 px/s to finish the shift."
+      : `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint} · ${state.movesRemaining} moves left.`;
     updateHud();
   }
 
@@ -471,7 +495,7 @@
       return;
     }
 
-    const balanced = !activeCollision && state.lanes.every((lane) => isAtTargetSpeed(lane) && isSafe(lane));
+    const balanced = !activeCollision && isShiftReady();
     state.stableFor = balanced ? state.stableFor + delta : 0;
     updateHud();
 
