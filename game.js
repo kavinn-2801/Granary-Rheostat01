@@ -1,0 +1,740 @@
+(() => {
+  const canvas = document.querySelector("#game");
+  const ctx = canvas.getContext("2d");
+  const safeCount = document.querySelector("#safe-count");
+  const stableTimeDisplay = document.querySelector("#stable-time");
+  const timerDisplay = document.querySelector("#timer");
+  const liveStatus = document.querySelector("#live-status");
+  const message = document.querySelector("#screen-message");
+  const messageKicker = document.querySelector("#message-kicker");
+  const messageTitle = document.querySelector("#message-title");
+  const messageCopy = document.querySelector("#message-copy");
+  const restartButton = document.querySelector("#restart");
+
+  const world = { width: 960, height: 540 };
+  const safeMinimum = 20;
+  const safeMaximum = 80;
+  const targetFlow = 2;
+  const targetStability = 15;
+  const startupGrace = 10;
+  const inflowRates = [0, 8, 12, 16];
+  const augerRate = 12;
+  const dust = Array.from({ length: 68 }, (_, index) => ({
+    x: (index * 173 + 61) % world.width,
+    y: (index * 97 + 23) % world.height,
+    size: (index % 3) * 0.45 + 0.5,
+    phase: index * 1.41
+  }));
+  const laneLayout = [
+    {
+      label: "01", name: "WEST BIN", tierX: 0, tierTop: 348, tierWidth: 320,
+      siloX: 160, siloTop: 66, siloBottom: 242, siloWidth: 108, coneBottom: 294, outletY: 307,
+      hopperX: 250, hopperTop: 319, panelX: 38, panelY: 389,
+      path: [{ x: 160, y: 306 }, { x: 160, y: 323 }, { x: 210, y: 323 }, { x: 244, y: 330 }],
+      fill: 58, flow: 3
+    },
+    {
+      label: "02", name: "MID BIN", tierX: 320, tierTop: 302, tierWidth: 320,
+      siloX: 480, siloTop: 37, siloBottom: 207, siloWidth: 108, coneBottom: 258, outletY: 271,
+      hopperX: 560, hopperTop: 273, panelX: 358, panelY: 343,
+      path: [{ x: 480, y: 270 }, { x: 480, y: 277 }, { x: 520, y: 277 }, { x: 554, y: 284 }],
+      fill: 42, flow: 1
+    },
+    {
+      label: "03", name: "EAST BIN", tierX: 640, tierTop: 256, tierWidth: 320,
+      siloX: 800, siloTop: 8, siloBottom: 161, siloWidth: 108, coneBottom: 212, outletY: 225,
+      hopperX: 870, hopperTop: 227, panelX: 678, panelY: 297,
+      path: [{ x: 800, y: 224 }, { x: 800, y: 231 }, { x: 836, y: 231 }, { x: 864, y: 238 }],
+      fill: 53, flow: 2
+    }
+  ];
+
+  let state;
+  let frameId = 0;
+  let previousTime = 0;
+
+  function resetGame() {
+    state = {
+      mode: "playing",
+      elapsed: 0,
+      stableFor: 0,
+      flowStarted: false,
+      selected: 0,
+      lanes: laneLayout.map((lane) => ({ ...lane, fill: lane.fill, flow: lane.flow }))
+    };
+    previousTime = 0;
+    message.hidden = true;
+    liveStatus.textContent = "Prime the three lines at FLOW 02 during the 10-second start-up. Click a panel or press 1, 2, or 3 to select a line.";
+    updateHud();
+  }
+
+  function formatTime(seconds) {
+    const wholeSeconds = Math.floor(seconds);
+    return `${String(Math.floor(wholeSeconds / 60)).padStart(2, "0")}:${String(wholeSeconds % 60).padStart(2, "0")}`;
+  }
+
+  function isSafe(lane) {
+    return lane.fill >= safeMinimum && lane.fill <= safeMaximum;
+  }
+
+  function updateHud() {
+    safeCount.textContent = String(state.lanes.filter(isSafe).length);
+    stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
+    timerDisplay.textContent = formatTime(state.elapsed);
+  }
+
+  function finish(kicker, title, copy, status) {
+    state.mode = "finished";
+    messageKicker.textContent = kicker;
+    messageTitle.textContent = title;
+    messageCopy.textContent = copy;
+    liveStatus.textContent = status;
+    message.hidden = false;
+  }
+
+  function selectLane(index) {
+    if (index < 0 || index >= state.lanes.length) return;
+    state.selected = index;
+    const lane = state.lanes[index];
+    liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · FLOW ${String(lane.flow).padStart(2, "0")}.`;
+  }
+
+  function adjustFlow(direction) {
+    if (state.mode !== "playing") return;
+    const lane = state.lanes[state.selected];
+    const nextFlow = Math.max(0, Math.min(3, lane.flow + direction));
+    if (nextFlow === lane.flow) return;
+    lane.flow = nextFlow;
+    state.stableFor = 0;
+    liveStatus.textContent = `Line ${lane.label} set to FLOW ${String(lane.flow).padStart(2, "0")}. Keep its hopper in the green band.`;
+    updateHud();
+  }
+
+  function update(delta) {
+    if (state.mode !== "playing") return;
+    state.elapsed += delta;
+    if (state.elapsed < startupGrace) {
+      updateHud();
+      return;
+    }
+    if (!state.flowStarted) {
+      state.flowStarted = true;
+      liveStatus.textContent = "Feed is live. Keep each hopper in the green and hold all lines at FLOW 02.";
+    }
+    let failedLane = null;
+
+    for (const lane of state.lanes) {
+      const rate = inflowRates[lane.flow] - augerRate;
+      lane.fill += rate * delta;
+      if (lane.fill <= 0 || lane.fill >= 100) {
+        lane.fill = Math.max(0, Math.min(100, lane.fill));
+        failedLane = lane;
+        break;
+      }
+    }
+
+    if (failedLane) {
+      const overflow = failedLane.fill >= 100;
+      finish(
+        "SHIFT LOST",
+        overflow ? "Hopper overflow." : "Auger starved.",
+        `Line ${failedLane.label} left its safe operating range.`,
+        overflow ? `Line ${failedLane.label} overflowed. Reset and balance the rheostats.` : `Line ${failedLane.label} ran dry. Reset and balance the rheostats.`
+      );
+      updateHud();
+      return;
+    }
+
+    const balanced = state.lanes.every((lane) => lane.flow === targetFlow && isSafe(lane));
+    state.stableFor = balanced ? state.stableFor + delta : 0;
+    updateHud();
+
+    if (state.stableFor >= targetStability) {
+      finish(
+        "SHIFT COMPLETE",
+        "Flow balanced.",
+        `All three lines held steady for ${targetStability} seconds.`,
+        "Shift complete. All three hoppers stayed within their safe operating range."
+      );
+    }
+  }
+
+  function path(points) {
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length; index += 1) {
+      ctx.lineTo(points[index].x, points[index].y);
+    }
+  }
+
+  function roundedRect(x, y, width, height, radius) {
+    const r = Math.min(radius, width / 2, height / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + width, y, x + width, y + height, r);
+    ctx.arcTo(x + width, y + height, x, y + height, r);
+    ctx.arcTo(x, y + height, x, y, r);
+    ctx.arcTo(x, y, x + width, y, r);
+    ctx.closePath();
+  }
+
+  function drawBackground(time) {
+    const sky = ctx.createLinearGradient(0, 0, 0, world.height);
+    sky.addColorStop(0, "#1c2a2a");
+    sky.addColorStop(0.55, "#374039");
+    sky.addColorStop(1, "#202923");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, world.width, world.height);
+
+    const lampGlow = ctx.createRadialGradient(492, 66, 2, 492, 66, 350);
+    lampGlow.addColorStop(0, "rgba(255, 214, 137, 0.13)");
+    lampGlow.addColorStop(1, "rgba(255, 214, 137, 0)");
+    ctx.fillStyle = lampGlow;
+    ctx.fillRect(0, 0, world.width, 390);
+
+    ctx.fillStyle = "rgba(15, 24, 21, 0.48)";
+    ctx.beginPath();
+    ctx.moveTo(0, 283);
+    ctx.lineTo(0, 218);
+    ctx.lineTo(92, 178);
+    ctx.lineTo(92, 255);
+    ctx.lineTo(275, 255);
+    ctx.lineTo(275, 196);
+    ctx.lineTo(357, 196);
+    ctx.lineTo(357, 230);
+    ctx.lineTo(635, 230);
+    ctx.lineTo(635, 184);
+    ctx.lineTo(708, 184);
+    ctx.lineTo(708, 211);
+    ctx.lineTo(960, 211);
+    ctx.lineTo(960, 306);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(225, 194, 129, 0.2)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 45);
+    ctx.lineTo(world.width, 45);
+    ctx.moveTo(52, 45);
+    ctx.lineTo(52, 146);
+    ctx.moveTo(906, 45);
+    ctx.lineTo(906, 174);
+    ctx.stroke();
+
+    for (const particle of dust) {
+      const drift = (time * 0.008 + particle.phase) % 70;
+      ctx.globalAlpha = 0.12 + ((Math.sin(time * 0.001 + particle.phase) + 1) * 0.08);
+      ctx.fillStyle = "#f4d18e";
+      ctx.fillRect(particle.x + drift * 0.16, (particle.y + drift) % world.height, particle.size, particle.size);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "#171e1a";
+    ctx.fillRect(0, 522, world.width, 18);
+    ctx.fillStyle = "rgba(216, 180, 112, 0.18)";
+    ctx.fillRect(0, 522, world.width, 2);
+  }
+
+  function drawTerraces() {
+    const tiers = [
+      { x: 0, y: 348, width: 320 },
+      { x: 320, y: 302, width: 320 },
+      { x: 640, y: 256, width: 320 }
+    ];
+
+    for (const tier of tiers) {
+      const face = ctx.createLinearGradient(0, tier.y, 0, world.height);
+      face.addColorStop(0, "#596057");
+      face.addColorStop(0.12, "#424a42");
+      face.addColorStop(1, "#303831");
+      ctx.fillStyle = face;
+      ctx.fillRect(tier.x, tier.y, tier.width, world.height - tier.y);
+
+      ctx.fillStyle = "#858672";
+      ctx.fillRect(tier.x, tier.y, tier.width, 8);
+      ctx.fillStyle = "#b5a579";
+      ctx.fillRect(tier.x, tier.y, tier.width, 2);
+      ctx.fillStyle = "rgba(11, 17, 14, 0.28)";
+      ctx.fillRect(tier.x, tier.y + 11, tier.width, 3);
+
+      for (let x = tier.x + 14; x < tier.x + tier.width; x += 38) {
+        ctx.fillStyle = "rgba(15, 23, 18, 0.2)";
+        ctx.fillRect(x, tier.y + 20, 1, world.height - tier.y - 20);
+      }
+      for (let y = tier.y + 22; y < world.height - 10; y += 43) {
+        ctx.fillStyle = "rgba(201, 199, 171, 0.08)";
+        ctx.fillRect(tier.x + 8, y, tier.width - 16, 1);
+      }
+
+      ctx.fillStyle = "rgba(20, 27, 21, 0.46)";
+      ctx.fillRect(tier.x + 12, tier.y + 15, 4, world.height - tier.y - 18);
+      ctx.fillRect(tier.x + tier.width - 16, tier.y + 15, 4, world.height - tier.y - 18);
+    }
+
+    ctx.fillStyle = "#737665";
+    ctx.fillRect(0, 519, world.width, 4);
+    ctx.fillStyle = "rgba(221, 193, 139, 0.16)";
+    for (let x = 14; x < world.width; x += 46) ctx.fillRect(x, 506, 1, 13);
+  }
+
+  function drawSilo(lane, time) {
+    const left = lane.siloX - lane.siloWidth / 2;
+    const top = lane.siloTop;
+    const bottom = lane.siloBottom;
+    const bodyGradient = ctx.createLinearGradient(left, 0, left + lane.siloWidth, 0);
+    bodyGradient.addColorStop(0, "#48585a");
+    bodyGradient.addColorStop(0.16, "#9aa49a");
+    bodyGradient.addColorStop(0.43, "#6f7a73");
+    bodyGradient.addColorStop(0.74, "#4f5c5b");
+    bodyGradient.addColorStop(1, "#39494a");
+
+    ctx.fillStyle = "rgba(12, 18, 16, 0.35)";
+    ctx.fillRect(left - 8, bottom - 2, lane.siloWidth + 16, 13);
+
+    ctx.fillStyle = bodyGradient;
+    ctx.fillRect(left, top + 15, lane.siloWidth, bottom - top - 15);
+    ctx.beginPath();
+    ctx.ellipse(lane.siloX, top + 15, lane.siloWidth / 2, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(lane.siloX, bottom, lane.siloWidth / 2, 12, 0, 0, Math.PI);
+    ctx.fillStyle = "#475553";
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(218, 223, 199, 0.28)";
+    ctx.lineWidth = 2;
+    for (const rib of [-0.32, 0, 0.32]) {
+      ctx.beginPath();
+      ctx.moveTo(lane.siloX + lane.siloWidth * rib, top + 17);
+      ctx.lineTo(lane.siloX + lane.siloWidth * rib, bottom - 4);
+      ctx.stroke();
+    }
+
+    for (const y of [top + 46, bottom - 20]) {
+      ctx.fillStyle = "#303d3b";
+      ctx.fillRect(left - 2, y, lane.siloWidth + 4, 7);
+      ctx.fillStyle = "#c0ad7a";
+      ctx.fillRect(left - 2, y, lane.siloWidth + 4, 2);
+    }
+
+    ctx.fillStyle = "#273331";
+    ctx.fillRect(lane.siloX - 29, top + 72, 58, 25);
+    ctx.fillStyle = "#e3d2a4";
+    ctx.textAlign = "center";
+    ctx.font = '600 10px Consolas, "Courier New", monospace';
+    ctx.fillText(`BIN ${lane.label}`, lane.siloX, top + 88);
+
+    ctx.fillStyle = "#7a806e";
+    ctx.beginPath();
+    ctx.moveTo(lane.siloX - 35, bottom - 2);
+    ctx.lineTo(lane.siloX + 35, bottom - 2);
+    ctx.lineTo(lane.siloX + 17, lane.coneBottom);
+    ctx.lineTo(lane.siloX - 17, lane.coneBottom);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#c0ad7a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#4a5751";
+    ctx.fillRect(lane.siloX - 9, lane.coneBottom - 1, 18, lane.outletY - lane.coneBottom + 5);
+    ctx.fillStyle = "#c0ad7a";
+    ctx.fillRect(lane.siloX - 12, lane.outletY, 24, 4);
+
+    ctx.fillStyle = "rgba(244, 183, 94, 0.56)";
+    ctx.beginPath();
+    ctx.arc(lane.siloX + 37, top + 32, 3 + Math.sin(time * 0.002 + Number(lane.label)) * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawConveyor(lane, time) {
+    const x = lane.tierX + 12;
+    const y = lane.tierTop - 8;
+    const width = lane.tierWidth - 24;
+    ctx.fillStyle = "#202a27";
+    ctx.fillRect(x, y, width, 15);
+    ctx.fillStyle = "#9c997e";
+    ctx.fillRect(x, y, width, 2);
+    ctx.fillStyle = "#697166";
+    ctx.fillRect(x + 2, y + 3, width - 4, 7);
+    ctx.fillStyle = "#232d29";
+    ctx.fillRect(x + 4, y + 10, width - 8, 3);
+
+    ctx.strokeStyle = "rgba(214, 194, 146, 0.42)";
+    ctx.lineWidth = 1;
+    for (let rollerX = x + 12; rollerX < x + width - 5; rollerX += 27) {
+      ctx.beginPath();
+      ctx.arc(rollerX, y + 14, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#313a34";
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 4, y + 2, width - 8, 8);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(227, 210, 160, 0.36)";
+    ctx.lineWidth = 1;
+    const offset = (time * 0.035) % 24;
+    for (let stripeX = x - 24 + offset; stripeX < x + width; stripeX += 24) {
+      ctx.beginPath();
+      ctx.moveTo(stripeX, y + 2);
+      ctx.lineTo(stripeX + 8, y + 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = "#c2924d";
+    for (let grain = 0; grain < lane.flow + 1; grain += 1) {
+      const grainX = x + ((time * (0.025 + lane.flow * 0.01) + grain * 59 + Number(lane.label) * 23) % width);
+      ctx.beginPath();
+      ctx.ellipse(grainX, y + 4 + Math.sin(grainX) * 1.4, 3.2, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawChute(lane, time) {
+    path(lane.path);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#27312e";
+    ctx.lineWidth = 18;
+    ctx.stroke();
+    path(lane.path);
+    ctx.strokeStyle = "#9a9b82";
+    ctx.lineWidth = 12;
+    ctx.stroke();
+    path(lane.path);
+    ctx.strokeStyle = "#4b5a53";
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    path(lane.path);
+    ctx.strokeStyle = "rgba(230, 187, 105, 0.48)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.lineCap = "butt";
+
+    if (lane.flow === 0) return;
+    const segmentLengths = [];
+    let totalLength = 0;
+    for (let index = 1; index < lane.path.length; index += 1) {
+      const start = lane.path[index - 1];
+      const end = lane.path[index];
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      segmentLengths.push(length);
+      totalLength += length;
+    }
+
+    const grainCount = lane.flow + 2;
+    const progress = (time * (0.00012 + lane.flow * 0.00007)) % 1;
+    for (let grain = 0; grain < grainCount; grain += 1) {
+      let distance = ((progress + grain / grainCount) % 1) * totalLength;
+      let segment = 0;
+      while (segment < segmentLengths.length - 1 && distance > segmentLengths[segment]) {
+        distance -= segmentLengths[segment];
+        segment += 1;
+      }
+      const start = lane.path[segment];
+      const end = lane.path[segment + 1];
+      const amount = distance / segmentLengths[segment];
+      const x = start.x + (end.x - start.x) * amount;
+      const y = start.y + (end.y - start.y) * amount;
+      ctx.fillStyle = grain % 3 === 0 ? "#f5cf7a" : "#c99343";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 3.1, 2.2, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawHopper(lane, time) {
+    const topY = lane.hopperTop;
+    const bottomY = lane.tierTop - 2;
+    const topWidth = 58;
+    const bottomWidth = 24;
+    const height = bottomY - topY;
+    const topLeft = lane.hopperX - topWidth / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(topLeft + 4, topY + 2);
+    ctx.lineTo(topLeft + topWidth - 4, topY + 2);
+    ctx.lineTo(lane.hopperX + bottomWidth / 2, bottomY - 2);
+    ctx.lineTo(lane.hopperX - bottomWidth / 2, bottomY - 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = "#34423c";
+    ctx.fillRect(topLeft, topY, topWidth, height);
+    const fillHeight = Math.max(0, Math.min(height, height * lane.fill / 100));
+    const fillTop = bottomY - fillHeight;
+    const fillColor = isSafe(lane) ? "#c3974f" : "#d37d49";
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(topLeft, fillTop, topWidth, fillHeight + 3);
+    ctx.fillStyle = "rgba(251, 218, 144, 0.26)";
+    for (let grain = 0; grain < 9; grain += 1) {
+      const grainX = topLeft + 7 + ((grain * 13 + Math.floor(time * 0.015)) % (topWidth - 14));
+      const grainY = fillTop + 4 + (grain * 5) % Math.max(5, fillHeight);
+      if (grainY < bottomY - 1) ctx.fillRect(grainX, grainY, 2, 2);
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.moveTo(topLeft, topY);
+    ctx.lineTo(topLeft + topWidth, topY);
+    ctx.lineTo(lane.hopperX + bottomWidth / 2, bottomY);
+    ctx.lineTo(lane.hopperX - bottomWidth / 2, bottomY);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(163, 173, 151, 0.15)";
+    ctx.fill();
+    ctx.strokeStyle = "#c2b58b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#d2c49b";
+    ctx.font = '600 8px Consolas, "Courier New", monospace';
+    ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(lane.fill)}%`, lane.hopperX, topY - 5);
+
+    const augerY = lane.tierTop + 8;
+    ctx.fillStyle = "#252e29";
+    ctx.fillRect(lane.hopperX - 36, augerY - 4, 72, 9);
+    ctx.strokeStyle = "#a9aa8e";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(lane.hopperX - 31, augerY);
+    ctx.lineTo(lane.hopperX + 31, augerY);
+    ctx.stroke();
+    for (let turn = 0; turn < 6; turn += 1) {
+      const spiralX = lane.hopperX - 26 + turn * 10 + Math.sin(time * 0.006 + turn) * 2;
+      ctx.beginPath();
+      ctx.ellipse(spiralX, augerY, 4.5, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#c2b58b";
+    ctx.beginPath();
+    ctx.arc(lane.hopperX - 34, augerY, 4, 0, Math.PI * 2);
+    ctx.arc(lane.hopperX + 34, augerY, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawRheostat(lane, index, time) {
+    const x = lane.panelX;
+    const y = lane.panelY;
+    const width = 154;
+    const height = 91;
+    const selected = index === state.selected;
+
+    ctx.save();
+    roundedRect(x + 3, y + 4, width, height, 5);
+    ctx.fillStyle = "rgba(11, 16, 13, 0.42)";
+    ctx.fill();
+    roundedRect(x, y, width, height, 5);
+    ctx.fillStyle = selected ? "#343e33" : "#2b342e";
+    ctx.fill();
+    ctx.strokeStyle = selected ? "#e5b35e" : "#697264";
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.stroke();
+
+    ctx.fillStyle = selected ? "#f1c36d" : "#b5b8a2";
+    ctx.textAlign = "left";
+    ctx.font = '600 8px Consolas, "Courier New", monospace';
+    ctx.fillText(`RHEOSTAT ${lane.label}`, x + 10, y + 14);
+
+    ctx.fillStyle = "#171f1b";
+    ctx.fillRect(x + 10, y + 22, 66, 19);
+    ctx.fillStyle = "#d4cda9";
+    ctx.font = '500 10px Consolas, "Courier New", monospace';
+    ctx.fillText(`FLOW 0${lane.flow}`, x + 16, y + 35);
+
+    const ledColor = lane.flow === targetFlow ? "#a4d184" : "#e5a455";
+    ctx.fillStyle = "#161d19";
+    ctx.beginPath();
+    ctx.arc(x + 89, y + 31, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = ledColor;
+    ctx.shadowColor = ledColor;
+    ctx.shadowBlur = selected ? 8 : 3;
+    ctx.beginPath();
+    ctx.arc(x + 89, y + 31, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    const dialX = x + 77;
+    const dialY = y + 66;
+    ctx.fillStyle = "#1a211d";
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#777b68";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let mark = 0; mark < 4; mark += 1) {
+      const angle = -Math.PI * 0.75 + mark * Math.PI * 0.5;
+      ctx.strokeStyle = mark <= lane.flow ? "#e1b45f" : "#687064";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(dialX + Math.cos(angle) * 20, dialY + Math.sin(angle) * 20);
+      ctx.lineTo(dialX + Math.cos(angle) * 23, dialY + Math.sin(angle) * 23);
+      ctx.stroke();
+    }
+    const needleAngle = -Math.PI * 0.75 + lane.flow * Math.PI * 0.5;
+    ctx.strokeStyle = "#f4c66e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(dialX, dialY);
+    ctx.lineTo(dialX + Math.cos(needleAngle) * 11, dialY + Math.sin(needleAngle) * 11);
+    ctx.stroke();
+    ctx.fillStyle = "#e9c36e";
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const buttonY = y + 55;
+    roundedRect(x + 12, buttonY, 30, 25, 3);
+    ctx.fillStyle = "#424b40";
+    ctx.fill();
+    ctx.strokeStyle = "#818471";
+    ctx.stroke();
+    ctx.fillStyle = "#f1eee0";
+    ctx.textAlign = "center";
+    ctx.font = '600 15px "Segoe UI", Arial, sans-serif';
+    ctx.fillText("−", x + 27, buttonY + 18);
+
+    roundedRect(x + 112, buttonY, 30, 25, 3);
+    ctx.fillStyle = "#424b40";
+    ctx.fill();
+    ctx.strokeStyle = "#818471";
+    ctx.stroke();
+    ctx.fillStyle = "#f1eee0";
+    ctx.fillText("+", x + 127, buttonY + 18);
+
+    ctx.fillStyle = "#9da28d";
+    ctx.font = '500 6px Consolas, "Courier New", monospace';
+    ctx.fillText("AUGER ON", x + 122, y + 14);
+    ctx.restore();
+
+    if (selected) {
+      ctx.fillStyle = "#e8c071";
+      ctx.textAlign = "left";
+      ctx.font = '600 8px Consolas, "Courier New", monospace';
+      ctx.fillText("ACTIVE", x + 7, y - 5 + Math.sin(time * 0.004) * 0.5);
+    }
+  }
+
+  function drawWarning(lane, time) {
+    if (isSafe(lane)) return;
+    const alpha = 0.65 + Math.sin(time * 0.01) * 0.25;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = lane.fill > safeMaximum ? "#ef9b5b" : "#e8c466";
+    ctx.textAlign = "center";
+    ctx.font = '600 7px Consolas, "Courier New", monospace';
+    ctx.fillText(lane.fill > safeMaximum ? "HIGH" : "LOW", lane.hopperX, lane.hopperTop + 10);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawPause() {
+    ctx.fillStyle = "rgba(12, 17, 13, 0.66)";
+    ctx.fillRect(0, 0, world.width, world.height);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f4ebd0";
+    ctx.font = '600 30px "Segoe UI", Arial, sans-serif';
+    ctx.fillText("SHIFT PAUSED", world.width / 2, world.height / 2);
+    ctx.fillStyle = "#d1b878";
+    ctx.font = '12px Consolas, "Courier New", monospace';
+    ctx.fillText("PRESS SPACE TO RESUME", world.width / 2, world.height / 2 + 25);
+  }
+
+  function draw(time) {
+    const scale = Math.min(canvas.width / world.width, canvas.height / world.height);
+    const offsetX = (canvas.width - world.width * scale) / 2;
+    const offsetY = (canvas.height - world.height * scale) / 2;
+    ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+
+    drawBackground(time);
+    drawTerraces();
+    for (const lane of state.lanes) drawSilo(lane, time);
+    for (const lane of state.lanes) drawConveyor(lane, time);
+    for (const lane of state.lanes) drawChute(lane, time);
+    for (const lane of state.lanes) drawHopper(lane, time);
+    state.lanes.forEach((lane, index) => drawRheostat(lane, index, time));
+    for (const lane of state.lanes) drawWarning(lane, time);
+    if (state.mode === "paused") drawPause();
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(rect.width * ratio));
+    canvas.height = Math.max(1, Math.round(rect.height * ratio));
+  }
+
+  function frame(time) {
+    const delta = previousTime ? Math.min((time - previousTime) / 1000, 0.04) : 0;
+    previousTime = time;
+    if (state.mode === "playing") update(delta);
+    draw(state.elapsed * 1000);
+    frameId = window.requestAnimationFrame(frame);
+  }
+
+  function adjustPanelAt(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scale = Math.min(rect.width / world.width, rect.height / world.height);
+    const offsetX = (rect.width - world.width * scale) / 2;
+    const offsetY = (rect.height - world.height * scale) / 2;
+    const x = (event.clientX - rect.left - offsetX) / scale;
+    const y = (event.clientY - rect.top - offsetY) / scale;
+
+    const laneIndex = state.lanes.findIndex((lane) =>
+      x >= lane.panelX && x <= lane.panelX + 154 && y >= lane.panelY && y <= lane.panelY + 91
+    );
+    if (laneIndex < 0) return;
+    selectLane(laneIndex);
+    const lane = state.lanes[laneIndex];
+    if (x < lane.panelX + 48) adjustFlow(-1);
+    else if (x > lane.panelX + 105) adjustFlow(1);
+  }
+
+  function togglePause() {
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      liveStatus.textContent = "Shift paused. Press Space to resume.";
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      liveStatus.textContent = "Shift resumed. Keep the three hoppers in the green.";
+      previousTime = 0;
+    }
+  }
+
+  window.addEventListener("keydown", (event) => {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) event.preventDefault();
+    if (event.code === "KeyR") {
+      resetGame();
+      return;
+    }
+    if (event.code === "Space" && !event.repeat) {
+      togglePause();
+      return;
+    }
+    if (state.mode !== "playing") return;
+
+    const lineKeys = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 };
+    if (Object.prototype.hasOwnProperty.call(lineKeys, event.code)) {
+      selectLane(lineKeys[event.code]);
+      return;
+    }
+
+    if (["KeyA", "ArrowLeft", "ArrowDown"].includes(event.code)) adjustFlow(-1);
+    if (["KeyD", "ArrowRight", "ArrowUp"].includes(event.code)) adjustFlow(1);
+  });
+
+  canvas.addEventListener("pointerdown", adjustPanelAt);
+  window.addEventListener("resize", resizeCanvas);
+  restartButton.addEventListener("click", resetGame);
+  window.addEventListener("pagehide", () => window.cancelAnimationFrame(frameId), { once: true });
+
+  resetGame();
+  resizeCanvas();
+  frameId = window.requestAnimationFrame(frame);
+})();

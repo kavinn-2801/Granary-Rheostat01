@@ -1,0 +1,402 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: #f0eee3;
+  background: #101512;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --muted: #9aa398;
+  --line: rgba(198, 208, 183, 0.15);
+  --amber: #f2b75e;
+  --green: #a4d184;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 50% 20%, rgba(93, 93, 56, 0.2), transparent 58%),
+    #101512;
+}
+
+button {
+  font: inherit;
+}
+
+.game-shell {
+  width: min(100% - 48px, 1060px);
+  margin: 0 auto;
+  padding: 22px 0 18px;
+}
+
+.topbar,
+.brand,
+.sector-label,
+.game-heading,
+.hud,
+.hud-stat,
+.game-footer,
+.controls,
+.controls > span {
+  display: flex;
+  align-items: center;
+}
+
+.topbar,
+.game-heading,
+.game-footer {
+  justify-content: space-between;
+}
+
+.topbar {
+  height: 34px;
+  margin-bottom: 25px;
+}
+
+.brand {
+  gap: 10px;
+  color: #f0eee3;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-decoration: none;
+}
+
+.brand-mark {
+  color: var(--amber);
+  font-size: 25px;
+  line-height: 1;
+}
+
+.brand-light {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.sector-label,
+.eyebrow,
+.hud-label,
+.control-copy,
+.page-note,
+.message-kicker {
+  font-family: Consolas, "Courier New", monospace;
+  letter-spacing: 0.1em;
+}
+
+.sector-label {
+  gap: 9px;
+  color: #c1c6b8;
+  font-size: 10px;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 10px rgba(164, 209, 132, 0.75);
+}
+
+.game-card {
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(35, 42, 34, 0.98), rgba(24, 31, 26, 0.99));
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.38), inset 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.game-heading {
+  align-items: flex-end;
+  margin-bottom: 19px;
+}
+
+.eyebrow {
+  margin: 0 0 7px;
+  color: var(--amber);
+  font-size: 9px;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 0;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+
+h1 span {
+  color: var(--amber);
+}
+
+.objective {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: right;
+}
+
+.objective strong {
+  color: #f2d498;
+  font-weight: 600;
+}
+
+.hud {
+  gap: 34px;
+  min-height: 59px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: rgba(15, 20, 16, 0.72);
+}
+
+.hud-stat {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hud-label {
+  color: #899385;
+  font-size: 8px;
+}
+
+.hud-value {
+  color: #f0eee3;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-divider {
+  color: #788073;
+}
+
+.hud-clock {
+  margin-left: auto;
+  align-items: flex-end;
+}
+
+.canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #161d1a;
+  aspect-ratio: 16 / 9;
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.screen-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 20px;
+  background: rgba(12, 17, 13, 0.79);
+  text-align: center;
+  backdrop-filter: blur(6px);
+}
+
+.screen-message[hidden] {
+  display: none;
+}
+
+.message-kicker {
+  margin-bottom: 11px;
+  color: var(--amber);
+  font-size: 9px;
+}
+
+.screen-message h2 {
+  margin-bottom: 8px;
+  font-size: clamp(28px, 5vw, 42px);
+  letter-spacing: -0.05em;
+}
+
+.screen-message p:not(.message-kicker) {
+  margin-bottom: 20px;
+  color: #b7c0b1;
+  font-size: 13px;
+}
+
+.restart-button {
+  padding: 10px 15px;
+  border: 1px solid rgba(242, 183, 94, 0.5);
+  border-radius: 6px;
+  color: #241a0c;
+  background: var(--amber);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.restart-button:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.restart-button span {
+  margin-left: 8px;
+}
+
+.game-footer {
+  min-height: 48px;
+  gap: 14px;
+}
+
+.live-status {
+  max-width: 48%;
+  margin: 0;
+  color: #bac3b4;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.controls {
+  gap: 12px;
+}
+
+.controls > span {
+  gap: 4px;
+}
+
+kbd {
+  min-width: 17px;
+  padding: 3px 4px;
+  border: 1px solid rgba(200, 210, 185, 0.22);
+  border-radius: 4px;
+  color: #e0e1d5;
+  background: rgba(255, 255, 255, 0.04);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 8px;
+  line-height: 1;
+  text-align: center;
+}
+
+.controls > span:first-child kbd,
+.controls > span:nth-child(3) kbd {
+  min-width: 35px;
+}
+
+.control-copy {
+  margin-left: 3px;
+  color: #899385;
+  font-size: 7px;
+  white-space: nowrap;
+}
+
+.page-note {
+  margin: 15px 0 0;
+  color: #778174;
+  font-size: 8px;
+  text-align: center;
+}
+
+.page-note span {
+  padding-left: 4px;
+  color: var(--amber);
+}
+
+@media (max-width: 850px) {
+  .game-shell {
+    width: min(100% - 28px, 1060px);
+    padding-top: 18px;
+  }
+
+  .game-card {
+    padding: 18px 14px 12px;
+  }
+
+  .game-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 11px;
+    padding: 11px 2px 2px;
+  }
+
+  .live-status {
+    max-width: none;
+  }
+
+  .controls {
+    justify-content: space-between;
+    width: 100%;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 470px) {
+  .topbar {
+    margin-bottom: 20px;
+  }
+
+  .sector-label {
+    font-size: 8px;
+  }
+
+  .game-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .objective {
+    font-size: 10px;
+    text-align: left;
+  }
+
+  .hud {
+    gap: 16px;
+    min-height: 54px;
+    padding: 0 10px;
+  }
+
+  .hud-label {
+    font-size: 7px;
+  }
+
+  .hud-value {
+    font-size: 12px;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    row-gap: 9px;
+  }
+
+  .control-copy {
+    font-size: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
