@@ -127,12 +127,12 @@
     },
     {
       name: "ADVANCED CHAMBER",
-      objective: "Survive three changing speed phases (60, 80, then 120 px/s). Rebalance all three calibrated arrays and clear both fast-cycling augers at every phase shift.",
+      objective: "Survive three changing speed phases (60, 80, then 120 px/s) with 11 adjustments. Refunds require exact target resistance and speed while the adjusted auger is clear, every hopper is safe, and transfers are collision-free. Grain keeps moving during adjustments.",
       completionText: "All three changing speed phases were synchronized, every auger cycle cleared, and both transfers stayed collision-free.",
       targetResistance: 4,
       targetSpeed: 60,
       targetStability: 4,
-      moveBudget: 7,
+      moveBudget: 11,
       startupGrace: 8,
       augerRate: 3,
       clogCycleDuration: 1.5,
@@ -486,7 +486,10 @@
       mode: "playing",
       elapsed: 0,
       stableFor: 0,
-      score: lanes.filter((lane) => conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === targetSpeed).length * 100,
+      score: lanes.filter((lane) =>
+        lane.resistance === lane.targetResistance &&
+        conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === targetSpeed
+      ).length * 100,
       movesRemaining: level.moveBudget,
       flowStarted: false,
       selected: 0,
@@ -513,7 +516,8 @@
         clogOffsetX: 0,
         clogOffsetY: 0,
         clogPatternName: "STATIC",
-        matchScoreAwarded: conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === targetSpeed,
+        matchScoreAwarded: lane.resistance === lane.targetResistance &&
+          conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === targetSpeed,
         feedbackKind: "",
         feedbackUntil: 0,
         blockageSoundPlayed: false
@@ -572,6 +576,20 @@
 
   function isAtTargetSpeed(lane) {
     return conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === state.targetSpeed;
+  }
+
+  function isExactCalibration(lane) {
+    return lane.resistance === lane.targetResistance && isAtTargetSpeed(lane);
+  }
+
+  function isFlowUninterrupted(lane) {
+    return state.elapsed > 0 &&
+      !lane.clogged &&
+      state.lanes.every(isSafe) &&
+      !state.transferZones.some((zone) =>
+        zone.active &&
+        (!isAtTargetSpeed(state.lanes[zone.leftLane]) || !isAtTargetSpeed(state.lanes[zone.rightLane]))
+      );
   }
 
   function isShiftReady() {
@@ -765,9 +783,11 @@
     lane.resistance = nextResistance;
     state.movesRemaining -= 1;
     state.stableFor = 0;
-    const exactMatch = isAtTargetSpeed(lane);
+    const exactMatch = isExactCalibration(lane);
+    const moveRefunded = exactMatch &&
+      (state.levelNumber !== 3 || isFlowUninterrupted(lane));
     if (exactMatch && state.levelNumber === 1) state.tutorialMatched = true;
-    if (exactMatch) state.movesRemaining = Math.min(state.moveBudget, state.movesRemaining + 1);
+    if (moveRefunded) state.movesRemaining = Math.min(state.moveBudget, state.movesRemaining + 1);
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance, lane.driveRatio));
     const feedbackKind = exactMatch
       ? "match"
@@ -792,7 +812,9 @@
     const clogHint = lane.clogged
       ? speed > state.targetSpeed ? " · CLEARING AUGER" : exactMatch ? " · AUGER STILL CLOGGED" : ` · BOOST ABOVE ${state.targetSpeed} PX/S TO CLEAR AUGER`
       : speed === state.targetSpeed ? " · MATCH" : ` · target is ${state.targetSpeed} px/s`;
-    const refundHint = exactMatch ? " · EXACT MATCH: MOVE REFUNDED" : "";
+    const refundHint = moveRefunded
+      ? " · EXACT R + SPEED: MOVE REFUNDED"
+      : exactMatch && state.levelNumber === 3 ? " · FLOW NOT CLEAR: NO REFUND" : "";
     const feedbackHint = feedbackKind === "incorrect"
       ? " · OFF TARGET"
       : feedbackKind === "progress" ? " · CLOSER TO TARGET" : feedbackKind === "boost" ? " · AUGER BOOST" : "";
