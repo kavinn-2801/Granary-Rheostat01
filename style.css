@@ -154,7 +154,7 @@ h1 span {
 }
 
 .hud {
-  gap: 34px;
+  gap: 27px;
   min-height: 59px;
   padding: 0 16px;
   border: 1px solid var(--line);
@@ -285,6 +285,14 @@ h1 span {
 .mouse-speed {
   color: #a7b09d;
   font-size: 9px;
+}
+
+.mouse-speed[data-speed-match="true"] {
+  color: var(--green);
+}
+
+.mouse-speed[data-speed-match="false"] {
+  color: var(--amber);
 }
 
 .mouse-stepper {
@@ -505,7 +513,7 @@ kbd {
   }
 
   .hud {
-    gap: 16px;
+    gap: 12px;
     min-height: 54px;
     padding: 0 10px;
   }

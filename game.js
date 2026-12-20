@@ -2,6 +2,7 @@
   const canvas = document.querySelector("#game");
   const ctx = canvas.getContext("2d");
   const safeCount = document.querySelector("#safe-count");
+  const syncCount = document.querySelector("#sync-count");
   const stableTimeDisplay = document.querySelector("#stable-time");
   const timerDisplay = document.querySelector("#timer");
   const liveStatus = document.querySelector("#live-status");
@@ -17,7 +18,7 @@
   const safeMaximum = 80;
   const minResistance = 1;
   const maxResistance = 4;
-  const targetResistance = 2;
+  const targetSpeed = 120;
   const targetStability = 15;
   const startupGrace = 10;
   const maxConveyorSpeed = 240;
@@ -73,7 +74,7 @@
     };
     previousTime = 0;
     message.hidden = true;
-    liveStatus.textContent = "Select a silo. + increases coil resistance and slows its belt; − decreases resistance and speeds it up.";
+    liveStatus.textContent = "Match every conveyor to exactly 120 px/s. + increases resistance; − decreases it.";
     updateHud();
   }
 
@@ -90,12 +91,17 @@
     return maxConveyorSpeed / resistance;
   }
 
+  function isAtTargetSpeed(lane) {
+    return conveyorSpeedForResistance(lane.resistance) === targetSpeed;
+  }
+
   function inflowRateForResistance(resistance) {
     return maxInflowRate / resistance;
   }
 
   function updateHud() {
     safeCount.textContent = String(state.lanes.filter(isSafe).length);
+    syncCount.textContent = String(state.lanes.filter(isAtTargetSpeed).length);
     stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
     timerDisplay.textContent = formatTime(state.elapsed);
     state.lanes.forEach((lane, index) => {
@@ -105,7 +111,9 @@
       selectButton.setAttribute("aria-pressed", String(index === state.selected));
       selectButton.disabled = state.mode !== "playing";
       resistanceReadout.textContent = `R ${lane.resistance} Ω`;
-      speedReadout.textContent = `${Math.round(conveyorSpeedForResistance(lane.resistance))} px/s`;
+      const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
+      speedReadout.textContent = `${speed} px/s`;
+      speedReadout.dataset.speedMatch = String(speed === targetSpeed);
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="-1"]`).disabled =
         state.mode !== "playing" || lane.resistance === minResistance;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="1"]`).disabled =
@@ -127,7 +135,8 @@
     if (state.mode !== "playing" || index < 0 || index >= state.lanes.length) return;
     state.selected = index;
     const lane = state.lanes[index];
-    liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · R ${lane.resistance} Ω · ${Math.round(conveyorSpeedForResistance(lane.resistance))} px/s.`;
+    const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
+    liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · R ${lane.resistance} Ω · ${speed} px/s${speed === targetSpeed ? " · MATCH" : " · TARGET 120 PX/S"}.`;
     updateHud();
   }
 
@@ -139,7 +148,8 @@
     lane.resistance = nextResistance;
     state.stableFor = 0;
     const directionText = direction > 0 ? "slowed" : "sped up";
-    liveStatus.textContent = `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${Math.round(conveyorSpeedForResistance(lane.resistance))} px/s.`;
+    const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
+    liveStatus.textContent = `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${speed === targetSpeed ? " · MATCH" : " · target is 120 px/s"}.`;
     updateHud();
   }
 
@@ -152,21 +162,21 @@
     }
     if (!state.flowStarted) {
       state.flowStarted = true;
-      liveStatus.textContent = "Feed is live. Keep all hoppers green with each rheostat at 2 Ω.";
+      liveStatus.textContent = "Feed is live. Match every conveyor to exactly 120 px/s to clear the transfers.";
     }
 
     let activeCollision = null;
     for (const zone of state.transferZones) {
       const colliding =
-        state.lanes[zone.leftLane].resistance === minResistance &&
-        state.lanes[zone.rightLane].resistance === minResistance;
+        !isAtTargetSpeed(state.lanes[zone.leftLane]) ||
+        !isAtTargetSpeed(state.lanes[zone.rightLane]);
       if (colliding) {
         zone.contactFor += delta;
-        if (!zone.active) liveStatus.textContent = `Collision warning at transfer ${zone.label}. Increase resistance on one adjacent line.`;
+        if (!zone.active) liveStatus.textContent = `Transfer ${zone.label} collision warning. Match both conveyors to exactly 120 px/s.`;
         zone.active = true;
         activeCollision = zone;
       } else {
-        if (zone.active) liveStatus.textContent = `Transfer ${zone.label} cleared. Keep adjacent belts below maximum speed.`;
+        if (zone.active) liveStatus.textContent = `Transfer ${zone.label} cleared. Keep both belts matched at 120 px/s.`;
         zone.active = false;
         zone.contactFor = 0;
       }
@@ -178,8 +188,8 @@
         finish(
           "TRANSFER JAM",
           "Conveyor collision.",
-          `Both conveyors reached maximum speed at transfer ${activeCollision.label}.`,
-          `Transfer ${activeCollision.label} jammed when adjacent grain feeds collided. Increase resistance on one line.`
+          `The belts at transfer ${activeCollision.label} did not match 120 px/s.`,
+          `Transfer ${activeCollision.label} jammed because its conveyor speeds did not match exactly.`
         );
         updateHud();
         return;
@@ -209,16 +219,16 @@
       return;
     }
 
-    const balanced = !activeCollision && state.lanes.every((lane) => lane.resistance === targetResistance && isSafe(lane));
+    const balanced = !activeCollision && state.lanes.every((lane) => isAtTargetSpeed(lane) && isSafe(lane));
     state.stableFor = balanced ? state.stableFor + delta : 0;
     updateHud();
 
     if (state.stableFor >= targetStability) {
       finish(
         "SHIFT COMPLETE",
-        "Resistance balanced.",
-        `All three conveyors held at ${targetResistance} Ω for ${targetStability} seconds.`,
-        "Shift complete. All three hoppers stayed in range at the target coil resistance."
+        "Speed synchronized.",
+        `All three conveyors held at exactly ${targetSpeed} px/s for ${targetStability} seconds.`,
+        "Shift complete. All conveyors matched the target speed and all hoppers stayed in range."
       );
     }
   }
@@ -708,7 +718,7 @@
     ctx.font = '500 10px Consolas, "Courier New", monospace';
     ctx.fillText(`R ${lane.resistance} Ω`, x + 16, y + 35);
 
-    const ledColor = lane.resistance === targetResistance ? "#a4d184" : "#e5a455";
+    const ledColor = isAtTargetSpeed(lane) ? "#a4d184" : "#e5a455";
     ctx.fillStyle = "#161d19";
     ctx.beginPath();
     ctx.arc(x + 89, y + 31, 5, 0, Math.PI * 2);
