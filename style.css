@@ -186,6 +186,68 @@ h1 span {
   font-weight: 600;
 }
 
+.level-select {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -7px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(15, 20, 16, 0.46);
+}
+
+.level-select-label {
+  margin-right: 3px;
+  color: #899385;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.level-select-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid rgba(198, 208, 183, 0.18);
+  border-radius: 4px;
+  color: #c6cbbb;
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.level-select-button span {
+  color: #929b8c;
+  font-size: 8px;
+  font-weight: 500;
+}
+
+.level-select-button[aria-pressed="true"] {
+  border-color: rgba(242, 183, 94, 0.55);
+  color: #f4c66e;
+  background: rgba(242, 183, 94, 0.1);
+}
+
+.level-select-button:hover:not(:disabled) {
+  background-color: rgba(242, 183, 94, 0.12);
+}
+
+.level-select-button:disabled {
+  color: #687064;
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.level-select-button:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
 .hud {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -671,6 +733,28 @@ kbd {
   .objective {
     font-size: 10px;
     text-align: left;
+  }
+
+  .level-select {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 7px;
+  }
+
+  .level-select-label {
+    width: 100%;
+  }
+
+  .level-select-button {
+    flex: 1;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 4px;
+    font-size: 8px;
+  }
+
+  .level-select-button span {
+    font-size: 7px;
   }
 
   .hud {

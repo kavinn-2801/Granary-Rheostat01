@@ -4,7 +4,9 @@
   const safeCount = document.querySelector("#safe-count");
   const syncCount = document.querySelector("#sync-count");
   const stableTimeDisplay = document.querySelector("#stable-time");
+  const stableTargetDisplay = document.querySelector("#stable-target");
   const timerDisplay = document.querySelector("#timer");
+  const targetSpeedDisplay = document.querySelector("#target-speed");
   const scoreDisplay = document.querySelector("#score");
   const movesLeftDisplay = document.querySelector("#moves-left");
   const moveBudgetDisplay = document.querySelector("#move-budget");
@@ -12,6 +14,7 @@
   const levelProgressFill = document.querySelector("#level-progress-fill");
   const levelProgressValue = document.querySelector("#level-progress-value");
   const collisionStatus = document.querySelector("#collision-status");
+  const levelObjectiveDisplay = document.querySelector("#level-objective");
   const liveStatus = document.querySelector("#live-status");
   const mouseControls = document.querySelector(".mouse-controls");
   const message = document.querySelector("#screen-message");
@@ -28,13 +31,8 @@
   const safeMaximum = 80;
   const minResistance = 1;
   const maxResistance = 4;
-  const targetSpeed = 120;
-  const targetStability = 15;
-  const moveBudget = 7;
-  const startupGrace = 10;
   const maxConveyorSpeed = 240;
   const maxInflowRate = 12;
-  const augerRate = 6;
   const dust = Array.from({ length: 68 }, (_, index) => ({
     x: (index * 173 + 61) % world.width,
     y: (index * 97 + 23) % world.height,
@@ -68,9 +66,98 @@
     { label: "A", name: "WEST / MID", leftLane: 0, rightLane: 1, start: { x: 302, y: 340 }, end: { x: 338, y: 294 }, x: 320, y: 317 },
     { label: "B", name: "MID / EAST", leftLane: 1, rightLane: 2, start: { x: 622, y: 294 }, end: { x: 658, y: 248 }, x: 640, y: 271 }
   ];
+  const levelDefinitions = [
+    {
+      name: "STARTER",
+      objective: "Clear one auger, match every belt to 120 px/s, and hold safe flow for 15 seconds.",
+      completionText: "All three belts matched 120 px/s, the auger cleared, and hopper levels stayed safe for 15 seconds.",
+      targetResistance: 2,
+      targetStability: 15,
+      moveBudget: 7,
+      startupGrace: 10,
+      augerRate: 6,
+      lanes: laneLayout,
+      transfers: transferLayout
+    },
+    {
+      name: "CROSS-FLOW",
+      objective: "Clear the moving auger, match every belt to 80 px/s, and hold safe flow for 20 seconds.",
+      completionText: "All three belts matched 80 px/s, the moving auger cleared, and hopper levels stayed safe for 20 seconds.",
+      targetResistance: 3,
+      targetStability: 20,
+      moveBudget: 6,
+      startupGrace: 10,
+      augerRate: 4,
+      lanes: [
+        {
+          label: "01", name: "WEST BIN", tierX: 0, tierTop: 354, tierWidth: 300,
+          siloX: 140, siloTop: 70, siloBottom: 240, siloWidth: 108, coneBottom: 290, outletY: 303,
+          hopperX: 245, hopperTop: 316, panelX: 28, panelY: 395,
+          path: [{ x: 140, y: 302 }, { x: 140, y: 319 }, { x: 192, y: 319 }, { x: 238, y: 327 }],
+          fill: 58, resistance: 1
+        },
+        {
+          label: "02", name: "MID BIN", tierX: 300, tierTop: 298, tierWidth: 330,
+          siloX: 465, siloTop: 38, siloBottom: 207, siloWidth: 108, coneBottom: 258, outletY: 271,
+          hopperX: 558, hopperTop: 270, panelX: 355, panelY: 338,
+          path: [{ x: 465, y: 270 }, { x: 465, y: 278 }, { x: 516, y: 278 }, { x: 552, y: 285 }],
+          fill: 42, resistance: 4, clogged: true
+        },
+        {
+          label: "03", name: "EAST BIN", tierX: 630, tierTop: 240, tierWidth: 330,
+          siloX: 820, siloTop: 8, siloBottom: 160, siloWidth: 108, coneBottom: 210, outletY: 223,
+          hopperX: 872, hopperTop: 212, panelX: 690, panelY: 280,
+          path: [{ x: 820, y: 222 }, { x: 820, y: 230 }, { x: 850, y: 230 }, { x: 866, y: 237 }],
+          fill: 53, resistance: 2
+        }
+      ],
+      transfers: [
+        { label: "A", name: "WEST / MID", leftLane: 0, rightLane: 1, start: { x: 288, y: 350 }, end: { x: 322, y: 294 }, x: 305, y: 322 },
+        { label: "B", name: "MID / EAST", leftLane: 1, rightLane: 2, start: { x: 618, y: 294 }, end: { x: 642, y: 236 }, x: 630, y: 265 }
+      ]
+    },
+    {
+      name: "NIGHT SHIFT",
+      objective: "Clear both moving augers, match every belt to 60 px/s, and hold safe flow for 25 seconds.",
+      completionText: "All three belts matched 60 px/s, both moving augers cleared, and hopper levels stayed safe for 25 seconds.",
+      targetResistance: 4,
+      targetStability: 25,
+      moveBudget: 5,
+      startupGrace: 10,
+      augerRate: 3,
+      lanes: [
+        {
+          label: "01", name: "WEST BIN", tierX: 0, tierTop: 350, tierWidth: 340,
+          siloX: 170, siloTop: 68, siloBottom: 242, siloWidth: 108, coneBottom: 292, outletY: 305,
+          hopperX: 260, hopperTop: 312, panelX: 32, panelY: 392,
+          path: [{ x: 170, y: 304 }, { x: 170, y: 322 }, { x: 224, y: 322 }, { x: 254, y: 330 }],
+          fill: 58, resistance: 1
+        },
+        {
+          label: "02", name: "MID BIN", tierX: 340, tierTop: 286, tierWidth: 300,
+          siloX: 485, siloTop: 42, siloBottom: 210, siloWidth: 108, coneBottom: 260, outletY: 274,
+          hopperX: 565, hopperTop: 258, panelX: 370, panelY: 326,
+          path: [{ x: 485, y: 273 }, { x: 485, y: 281 }, { x: 530, y: 281 }, { x: 560, y: 288 }],
+          fill: 42, resistance: 4, clogged: true
+        },
+        {
+          label: "03", name: "EAST BIN", tierX: 640, tierTop: 230, tierWidth: 320,
+          siloX: 810, siloTop: 8, siloBottom: 160, siloWidth: 108, coneBottom: 210, outletY: 223,
+          hopperX: 870, hopperTop: 202, panelX: 690, panelY: 270,
+          path: [{ x: 810, y: 222 }, { x: 810, y: 230 }, { x: 850, y: 230 }, { x: 864, y: 237 }],
+          fill: 53, resistance: 4, clogged: true
+        }
+      ],
+      transfers: [
+        { label: "A", name: "WEST / MID", leftLane: 0, rightLane: 1, start: { x: 328, y: 346 }, end: { x: 356, y: 282 }, x: 342, y: 314 },
+        { label: "B", name: "MID / EAST", leftLane: 1, rightLane: 2, start: { x: 628, y: 282 }, end: { x: 652, y: 226 }, x: 640, y: 254 }
+      ]
+    }
+  ];
 
   let state;
-  let shiftNumber = 1;
+  let currentLevelNumber = 1;
+  let unlockedLevelNumber = 1;
   let frameId = 0;
   let previousTime = 0;
   const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -170,7 +257,7 @@
     }
   }
 
-  function buildGrainRoutes(lanes) {
+  function buildGrainRoutes(lanes, transfers) {
     return lanes.map((sourceLane, sourceIndex) => {
       const route = [];
       appendPathSegments(route, sourceLane.path, [sourceIndex]);
@@ -200,7 +287,7 @@
         ], [tierIndex]);
 
         if (tierIndex < lanes.length - 1) {
-          const transfer = transferLayout[tierIndex];
+          const transfer = transfers[tierIndex];
           appendPathSegments(route, [
             { x: beltEndX, y: beltY },
             transfer.start
@@ -342,17 +429,28 @@
   }
 
   function resetGame() {
-    const lanes = laneLayout.map((lane) => ({ ...lane, fill: lane.fill, resistance: lane.resistance }));
-    const grainRoutes = buildGrainRoutes(lanes);
+    const level = levelDefinitions[currentLevelNumber - 1];
+    const targetSpeed = conveyorSpeedForResistance(level.targetResistance);
+    const lanes = level.lanes.map((lane) => ({ ...lane, clogged: Boolean(lane.clogged) }));
+    const grainRoutes = buildGrainRoutes(lanes, level.transfers);
     state = {
       mode: "playing",
       elapsed: 0,
       stableFor: 0,
       score: lanes.filter((lane) => conveyorSpeedForResistance(lane.resistance) === targetSpeed).length * 100,
-      movesRemaining: moveBudget,
+      movesRemaining: level.moveBudget,
       flowStarted: false,
       selected: 0,
-      shiftNumber,
+      levelNumber: currentLevelNumber,
+      levelName: level.name,
+      objective: level.objective,
+      completionText: level.completionText,
+      targetResistance: level.targetResistance,
+      targetSpeed,
+      targetStability: level.targetStability,
+      moveBudget: level.moveBudget,
+      startupGrace: level.startupGrace,
+      augerRate: level.augerRate,
       lanes: lanes.map((lane) => ({
         ...lane,
         clogProgress: 0,
@@ -366,12 +464,12 @@
       })),
       grainRoutes,
       grains: createGrainParticles(grainRoutes),
-      transferZones: transferLayout.map((zone) => ({ ...zone, collisionRadius: 16, contactFor: 0, active: false, mismatch: false }))
+      transferZones: level.transfers.map((zone) => ({ ...zone, collisionRadius: 16, contactFor: 0, active: false, mismatch: false }))
     };
     previousTime = 0;
     message.hidden = true;
-    liveStatus.textContent = `Line 02 auger clogged. Clear it with a brief speed boost, match the target, and plan within ${moveBudget} adjustments.`;
-    shiftLabel.textContent = `MILL 04 · SHIFT ${String(shiftNumber).padStart(2, "0")}${shiftNumber >= 2 ? " · ADVANCED" : " · STANDARD"}`;
+    liveStatus.textContent = `${level.name}: ${level.objective} Plan within ${level.moveBudget} adjustments.`;
+    shiftLabel.textContent = `MILL 04 · LEVEL ${String(currentLevelNumber).padStart(2, "0")} · ${level.name}`;
     updateHud();
   }
 
@@ -389,7 +487,7 @@
   }
 
   function isAtTargetSpeed(lane) {
-    return conveyorSpeedForResistance(lane.resistance) === targetSpeed;
+    return conveyorSpeedForResistance(lane.resistance) === state.targetSpeed;
   }
 
   function isShiftReady() {
@@ -409,12 +507,12 @@
         continue;
       }
 
-      if (state.shiftNumber >= 2) {
+      if (state.levelNumber >= 2) {
         const patterns = ["SWEEP", "BOB", "ORBIT"];
-        const patternDuration = Math.max(3.5, 6 - (state.shiftNumber - 2) * 0.35);
+        const patternDuration = Math.max(3.5, 6 - (state.levelNumber - 2) * 0.75);
         const cycle = Math.floor(state.elapsed / patternDuration);
         const phase = (state.elapsed % patternDuration) / patternDuration * Math.PI * 2;
-        const intensity = Math.min(1.8, 1 + (state.shiftNumber - 2) * 0.12);
+        const intensity = Math.min(1.8, 1 + (state.levelNumber - 2) * 0.2);
         lane.clogPatternName = patterns[cycle % patterns.length];
         if (lane.clogPatternName === "SWEEP") {
           lane.clogOffsetX = Math.sin(phase) * 15 * intensity;
@@ -429,13 +527,13 @@
       }
 
       const speed = conveyorSpeedForResistance(lane.resistance);
-      if (speed <= targetSpeed) continue;
+      if (speed <= state.targetSpeed) continue;
 
-      lane.clogProgress += delta * (speed / targetSpeed - 1);
+      lane.clogProgress += delta * (speed / state.targetSpeed - 1);
       if (lane.clogProgress >= 1.25) {
         lane.clogged = false;
         lane.clogProgress = 1.25;
-        liveStatus.textContent = `Line ${lane.label} auger cleared. Return its conveyor to exactly ${targetSpeed} px/s.`;
+        liveStatus.textContent = `Line ${lane.label} auger cleared. Return its conveyor to exactly ${state.targetSpeed} px/s.`;
       }
     }
   }
@@ -444,11 +542,18 @@
     safeCount.textContent = String(state.lanes.filter(isSafe).length);
     syncCount.textContent = String(state.lanes.filter(isAtTargetSpeed).length);
     stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
+    stableTargetDisplay.textContent = `${state.targetStability}s`;
     timerDisplay.textContent = formatTime(state.elapsed);
+    targetSpeedDisplay.textContent = `${state.targetSpeed} px/s`;
     scoreDisplay.textContent = String(Math.floor(state.score));
     movesLeftDisplay.textContent = String(state.movesRemaining);
-    moveBudgetDisplay.textContent = String(moveBudget);
-    const progress = Math.min(100, Math.floor(state.stableFor / targetStability * 100));
+    moveBudgetDisplay.textContent = String(state.moveBudget);
+    levelObjectiveDisplay.textContent = state.objective;
+    canvas.setAttribute(
+      "aria-label",
+      `${state.levelName}: terraced grain elevator with three silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Target ${state.targetSpeed} pixels per second; ${state.targetStability}-second safe-flow completion hold; ${state.movesRemaining} of ${state.moveBudget} adjustments remain.`
+    );
+    const progress = Math.min(100, Math.floor(state.stableFor / state.targetStability * 100));
     levelProgressFill.style.width = `${progress}%`;
     levelProgressValue.textContent = `${progress}%`;
     levelProgressTrack.setAttribute("aria-valuenow", String(progress));
@@ -472,26 +577,40 @@
       resistanceReadout.textContent = `R ${lane.resistance} Ω`;
       const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
       speedReadout.textContent = `${speed} px/s`;
-      speedReadout.dataset.speedMatch = String(speed === targetSpeed);
+      speedReadout.dataset.speedMatch = String(speed === state.targetSpeed);
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="-1"]`).disabled =
         state.mode !== "playing" || state.movesRemaining === 0 || lane.resistance === minResistance;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="1"]`).disabled =
         state.mode !== "playing" || state.movesRemaining === 0 || lane.resistance === maxResistance;
     });
+    document.querySelectorAll("[data-level-select]").forEach((button) => {
+      const levelNumber = Number(button.dataset.levelSelect);
+      button.disabled = levelNumber > unlockedLevelNumber;
+      button.setAttribute("aria-pressed", String(levelNumber === state.levelNumber));
+      button.setAttribute("aria-label", levelNumber > unlockedLevelNumber
+        ? `Level ${levelNumber} locked`
+        : `Select Level ${levelNumber}${levelNumber === state.levelNumber ? ", current level" : ""}`);
+    });
   }
 
   function finish(kicker, title, copy, status) {
     state.mode = "finished";
-    message.dataset.outcome = kicker === "SHIFT COMPLETE"
+    const completed = kicker === "LEVEL COMPLETE";
+    if (completed) {
+      unlockedLevelNumber = Math.max(unlockedLevelNumber, Math.min(levelDefinitions.length, state.levelNumber + 1));
+    }
+    message.dataset.outcome = completed
       ? "success"
       : kicker === "TRANSFER JAM" ? "collision" : "failure";
     messageKicker.textContent = kicker;
     messageTitle.textContent = title;
     messageCopy.textContent = copy;
-    restartLabel.textContent = kicker === "SHIFT COMPLETE" ? "Start next shift" : "Retry shift";
+    restartLabel.textContent = !completed
+      ? `Retry Level ${state.levelNumber}`
+      : state.levelNumber < levelDefinitions.length ? `Continue to Level ${state.levelNumber + 1}` : "Replay Level 3";
     liveStatus.textContent = status;
     message.hidden = false;
-    if (kicker === "SHIFT COMPLETE") playCue("complete");
+    if (completed) playCue("complete");
     updateHud();
   }
 
@@ -501,14 +620,14 @@
     state.selected = index;
     const lane = state.lanes[index];
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
-    liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · R ${lane.resistance} Ω · ${speed} px/s${speed === targetSpeed ? " · MATCH" : " · TARGET 120 PX/S"}.`;
+    liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · R ${lane.resistance} Ω · ${speed} px/s${speed === state.targetSpeed ? " · MATCH" : ` · TARGET ${state.targetSpeed} PX/S`}.`;
     updateHud();
   }
 
   function adjustResistance(direction) {
     if (state.mode !== "playing") return;
     if (state.movesRemaining === 0) {
-      liveStatus.textContent = "No rheostat adjustments remain. Reset to retry this shift.";
+      liveStatus.textContent = "No rheostat adjustments remain. Reset to retry this level.";
       return;
     }
     const lane = state.lanes[state.selected];
@@ -520,13 +639,13 @@
     state.movesRemaining -= 1;
     state.stableFor = 0;
     const exactMatch = isAtTargetSpeed(lane);
-    if (exactMatch) state.movesRemaining = Math.min(moveBudget, state.movesRemaining + 1);
+    if (exactMatch) state.movesRemaining = Math.min(state.moveBudget, state.movesRemaining + 1);
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
     const feedbackKind = exactMatch
       ? "match"
-      : lane.clogged && speed > targetSpeed
+      : lane.clogged && speed > state.targetSpeed
         ? "boost"
-        : Math.abs(speed - targetSpeed) < Math.abs(previousSpeed - targetSpeed)
+        : Math.abs(speed - state.targetSpeed) < Math.abs(previousSpeed - state.targetSpeed)
           ? "progress"
           : "incorrect";
     lane.feedbackKind = feedbackKind;
@@ -543,23 +662,23 @@
     }
     const directionText = direction > 0 ? "slowed" : "sped up";
     const clogHint = lane.clogged
-      ? speed > targetSpeed ? " · CLEARING AUGER" : exactMatch ? " · AUGER STILL CLOGGED" : " · BOOST ABOVE 120 PX/S TO CLEAR AUGER"
-      : speed === targetSpeed ? " · MATCH" : " · target is 120 px/s";
+      ? speed > state.targetSpeed ? " · CLEARING AUGER" : exactMatch ? " · AUGER STILL CLOGGED" : ` · BOOST ABOVE ${state.targetSpeed} PX/S TO CLEAR AUGER`
+      : speed === state.targetSpeed ? " · MATCH" : ` · target is ${state.targetSpeed} px/s`;
     const refundHint = exactMatch ? " · EXACT MATCH: MOVE REFUNDED" : "";
     const feedbackHint = feedbackKind === "incorrect"
       ? " · OFF TARGET"
       : feedbackKind === "progress" ? " · CLOSER TO TARGET" : feedbackKind === "boost" ? " · AUGER BOOST" : "";
     if (state.movesRemaining === 0 && !isShiftReady()) {
       finish(
-        "SHIFT LOST",
+        "LEVEL FAILED",
         "Move budget exhausted.",
-        "No adjustments remain to clear the auger and synchronize every conveyor.",
+        "No adjustments remain to clear the required augers and synchronize every conveyor.",
         "Move budget exhausted. Reset and plan your rheostat adjustments."
       );
       return;
     }
     liveStatus.textContent = state.movesRemaining === 0
-      ? "Move budget used. Hold all three conveyors at exactly 120 px/s to finish the shift."
+      ? `Move budget used. Hold all three conveyors at exactly ${state.targetSpeed} px/s to finish the level.`
       : `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}${refundHint}${feedbackHint} · ${state.movesRemaining} moves left.`;
     updateHud();
   }
@@ -569,7 +688,7 @@
     state.elapsed += delta;
     updateHopperClogs(delta);
     updateGrainParticles(delta);
-    if (state.elapsed < startupGrace) {
+    if (state.elapsed < state.startupGrace) {
       updateHud();
       return;
     }
@@ -577,8 +696,8 @@
       state.flowStarted = true;
       const cloggedLane = state.lanes.find((lane) => lane.clogged);
       liveStatus.textContent = cloggedLane
-        ? `Feed is live. Clear line ${cloggedLane.label}'s auger with a brief speed boost, then match every belt to 120 px/s.`
-        : "Feed is live. Match every conveyor to exactly 120 px/s to clear the transfers.";
+        ? `Feed is live. Clear line ${cloggedLane.label}'s auger with a brief speed boost, then match every belt to ${state.targetSpeed} px/s.`
+        : `Feed is live. Match every conveyor to exactly ${state.targetSpeed} px/s to clear the transfers.`;
     }
 
     let activeCollision = null;
@@ -593,7 +712,7 @@
           zone.active = true;
           zone.contactFor = 0;
           playCue("collision");
-          liveStatus.textContent = `Grain collision at transfer ${zone.label}. Match both conveyor speeds to exactly 120 px/s.`;
+          liveStatus.textContent = `Grain collision at transfer ${zone.label}. Match both conveyor speeds to exactly ${state.targetSpeed} px/s.`;
         }
       }
 
@@ -601,7 +720,7 @@
         zone.contactFor += delta;
         activeCollision = zone;
       } else {
-        if (zone.active && !zone.mismatch) liveStatus.textContent = `Transfer ${zone.label} cleared. Both belts match 120 px/s.`;
+        if (zone.active && !zone.mismatch) liveStatus.textContent = `Transfer ${zone.label} cleared. Both belts match ${state.targetSpeed} px/s.`;
         zone.active = false;
         zone.contactFor = 0;
       }
@@ -613,7 +732,7 @@
         finish(
           "TRANSFER JAM",
           "Conveyor collision.",
-          `The belts at transfer ${activeCollision.label} did not match 120 px/s.`,
+          `The belts at transfer ${activeCollision.label} did not match ${state.targetSpeed} px/s.`,
           `Transfer ${activeCollision.label} jammed because its conveyor speeds did not match exactly.`
         );
         updateHud();
@@ -623,7 +742,7 @@
     let failedLane = null;
 
     for (const lane of state.lanes) {
-      const rate = inflowRateForResistance(lane.resistance) - (lane.clogged ? 0 : augerRate);
+      const rate = inflowRateForResistance(lane.resistance) - (lane.clogged ? 0 : state.augerRate);
       lane.fill += rate * delta;
       if (lane.fill <= 0 || lane.fill >= 100) {
         lane.fill = Math.max(0, Math.min(100, lane.fill));
@@ -635,7 +754,7 @@
     if (failedLane) {
       const overflow = failedLane.fill >= 100;
       finish(
-        "SHIFT LOST",
+        "LEVEL FAILED",
         overflow ? "Hopper overflow." : "Auger starved.",
         `Line ${failedLane.label} left its safe operating range.`,
         overflow ? `Line ${failedLane.label} overflowed. Reset and balance the rheostats.` : `Line ${failedLane.label} ran dry. Reset and balance the rheostats.`
@@ -653,13 +772,13 @@
     }
     updateHud();
 
-    if (state.stableFor >= targetStability) {
+    if (state.stableFor >= state.targetStability) {
       state.score += 500;
       finish(
-        "SHIFT COMPLETE",
+        "LEVEL COMPLETE",
         "Speed synchronized.",
-        `All three conveyors held at exactly ${targetSpeed} px/s for ${targetStability} seconds.`,
-        "Shift complete. All conveyors matched the target speed and all hoppers stayed in range."
+        state.completionText,
+        `Level ${state.levelNumber} complete. ${state.completionText}`
       );
     }
   }
@@ -742,11 +861,11 @@
   }
 
   function drawTerraces() {
-    const tiers = [
-      { x: 0, y: 348, width: 320 },
-      { x: 320, y: 302, width: 320 },
-      { x: 640, y: 256, width: 320 }
-    ];
+    const tiers = state.lanes.map((lane) => ({
+      x: lane.tierX,
+      y: lane.tierTop,
+      width: lane.tierWidth
+    }));
 
     for (const tier of tiers) {
       const face = ctx.createLinearGradient(0, tier.y, 0, world.height);
@@ -1209,7 +1328,7 @@
     ctx.fillText(feedbackActive
       ? feedbackLabels[lane.feedbackKind]
       : lane.clogged
-        ? state.shiftNumber >= 2 ? `CLOG ${lane.clogPatternName}` : "AUGER CLOG"
+        ? state.levelNumber >= 2 ? `CLOG ${lane.clogPatternName}` : "AUGER CLOG"
         : "AUGER ON", x + 122, y + 14);
     ctx.restore();
 
@@ -1238,7 +1357,7 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#f4ebd0";
     ctx.font = '600 30px "Segoe UI", Arial, sans-serif';
-    ctx.fillText("SHIFT PAUSED", world.width / 2, world.height / 2);
+    ctx.fillText("LEVEL PAUSED", world.width / 2, world.height / 2);
     ctx.fillStyle = "#d1b878";
     ctx.font = '12px Consolas, "Courier New", monospace';
     ctx.fillText("PRESS SPACE TO RESUME", world.width / 2, world.height / 2 + 25);
@@ -1298,6 +1417,16 @@
     else if (x > lane.panelX + 105) adjustResistance(1);
   }
 
+  function selectLevel(levelNumber) {
+    if (levelNumber < 1 || levelNumber > unlockedLevelNumber) return;
+    currentLevelNumber = levelNumber;
+    resetGame();
+  }
+
+  document.querySelectorAll("[data-level-select]").forEach((button) => {
+    button.addEventListener("click", () => selectLevel(Number(button.dataset.levelSelect)));
+  });
+
   mouseControls.addEventListener("click", (event) => {
     const selectButton = event.target.closest("[data-lane-select]");
     if (selectButton) {
@@ -1314,11 +1443,11 @@
   function togglePause() {
     if (state.mode === "playing") {
       state.mode = "paused";
-      liveStatus.textContent = "Shift paused. Press Space to resume.";
+      liveStatus.textContent = "Level paused. Press Space to resume.";
       updateHud();
     } else if (state.mode === "paused") {
       state.mode = "playing";
-      liveStatus.textContent = "Shift resumed. Keep the three hoppers in the green.";
+      liveStatus.textContent = "Level resumed. Keep the three hoppers in the green.";
       previousTime = 0;
       updateHud();
     }
@@ -1351,7 +1480,9 @@
   window.addEventListener("keydown", initializeAudio, { once: true });
   window.addEventListener("resize", resizeCanvas);
   restartButton.addEventListener("click", () => {
-    if (messageKicker.textContent === "SHIFT COMPLETE") shiftNumber += 1;
+    if (messageKicker.textContent === "LEVEL COMPLETE" && state.levelNumber < levelDefinitions.length) {
+      currentLevelNumber = state.levelNumber + 1;
+    }
     resetGame();
   });
   window.addEventListener("pagehide", () => window.cancelAnimationFrame(frameId), { once: true });
