@@ -297,6 +297,18 @@ h1 span {
   font-variant-numeric: tabular-nums;
 }
 
+.hud-subvalue {
+  color: #a4d5d0;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 7px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.hud-subvalue[hidden] {
+  display: none;
+}
+
 .hud-divider {
   color: #788073;
 }

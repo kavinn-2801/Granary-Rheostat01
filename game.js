@@ -7,6 +7,7 @@
   const stableTargetDisplay = document.querySelector("#stable-target");
   const timerDisplay = document.querySelector("#timer");
   const targetSpeedDisplay = document.querySelector("#target-speed");
+  const phaseDisplay = document.querySelector("#phase-display");
   const targetReadouts = [0, 1, 2].map((index) => document.querySelector(`#target-readout-${index}`));
   const scoreDisplay = document.querySelector("#score");
   const movesLeftDisplay = document.querySelector("#moves-left");
@@ -126,17 +127,43 @@
     },
     {
       name: "ADVANCED CHAMBER",
-      objective: "Balance three connected arrays: West R 2 Ω, Mid R 3 Ω, East R 4 Ω. Their calibrated drives must each deliver 60 px/s; clear both moving augers and hold safe flow for 25 seconds.",
-      completionText: "All three differently calibrated arrays held 60 px/s, both moving augers cleared, and both transfers stayed synchronized for 25 seconds.",
+      objective: "Survive three changing speed phases (60, 80, then 120 px/s). Rebalance all three calibrated arrays and clear both fast-cycling augers at every phase shift.",
+      completionText: "All three changing speed phases were synchronized, every auger cycle cleared, and both transfers stayed collision-free.",
       targetResistance: 4,
       targetSpeed: 60,
-      targetStability: 25,
-      moveBudget: 5,
-      startupGrace: 10,
+      targetStability: 4,
+      moveBudget: 7,
+      startupGrace: 8,
       augerRate: 3,
-      clogCycleDuration: 5.25,
-      clogMovementIntensity: 1.2,
-      grainPattern: "steady",
+      clogCycleDuration: 1.5,
+      clogMovementIntensity: 1.8,
+      grainPattern: "burst",
+      speedPhases: [
+        {
+          name: "BALANCE",
+          targetSpeed: 60,
+          holdDuration: 4,
+          targetResistances: [2, 3, 4],
+          driveRatios: [2, 4 / 3, 1],
+          augerRates: [6, 5, 6]
+        },
+        {
+          name: "SURGE",
+          targetSpeed: 80,
+          holdDuration: 4,
+          targetResistances: [1, 2, 3],
+          driveRatios: [3, 1.5, 1],
+          augerRates: [12, 10, 9]
+        },
+        {
+          name: "REDLINE",
+          targetSpeed: 120,
+          holdDuration: 4,
+          targetResistances: [1, 2, 2],
+          driveRatios: [2, 1, 1],
+          augerRates: [12, 8, 8]
+        }
+      ],
       lanes: [
         {
           label: "01", name: "WEST BIN", tierX: 0, tierTop: 350, tierWidth: 340,
@@ -476,6 +503,10 @@
       startupGrace: level.startupGrace,
       clogCycleDuration: level.clogCycleDuration,
       clogMovementIntensity: level.clogMovementIntensity,
+      speedPhases: level.speedPhases || null,
+      currentPhaseIndex: 0,
+      completedPhases: 0,
+      phaseName: "",
       lanes: lanes.map((lane) => ({
         ...lane,
         clogProgress: 0,
@@ -489,13 +520,41 @@
       })),
       grainRoutes,
       grains: createGrainParticles(grainRoutes, level.grainPattern),
-      transferZones: level.transfers.map((zone) => ({ ...zone, collisionRadius: 16, contactFor: 0, active: false, mismatch: false }))
+      transferZones: level.transfers.map((zone) => ({
+        ...zone,
+        collisionRadius: 16,
+        contactFor: 0,
+        active: false,
+        mismatch: false,
+        cascadeRisk: false
+      }))
     };
+    if (state.speedPhases) applySpeedPhase(0);
     previousTime = 0;
     message.hidden = true;
     liveStatus.textContent = `${level.name}: ${level.objective} Plan within ${level.moveBudget} adjustments.`;
     shiftLabel.textContent = `MILL 04 · LEVEL ${String(currentLevelNumber).padStart(2, "0")} · ${level.name}`;
     updateHud();
+  }
+
+  function applySpeedPhase(phaseIndex) {
+    const phase = state.speedPhases[phaseIndex];
+    state.currentPhaseIndex = phaseIndex;
+    state.phaseName = phase.name;
+    state.targetSpeed = phase.targetSpeed;
+    state.targetStability = phase.holdDuration;
+    state.stableFor = 0;
+
+    state.lanes.forEach((lane, index) => {
+      lane.targetResistance = phase.targetResistances[index];
+      lane.driveRatio = phase.driveRatios[index];
+      lane.augerRate = phase.augerRates[index];
+      if (phaseIndex > 0 && index > 0) {
+        lane.clogged = true;
+        lane.clogProgress = 0;
+        lane.blockageSoundPlayed = false;
+      }
+    });
   }
 
   function formatTime(seconds) {
@@ -586,10 +645,16 @@
     stableTargetDisplay.textContent = `${state.targetStability}s`;
     timerDisplay.textContent = formatTime(state.elapsed);
     targetSpeedDisplay.textContent = `${state.targetSpeed} px/s`;
+    phaseDisplay.hidden = !state.speedPhases;
+    if (state.speedPhases) {
+      phaseDisplay.textContent = `PHASE ${state.currentPhaseIndex + 1}/${state.speedPhases.length} · ${state.phaseName}`;
+    }
     scoreDisplay.textContent = String(Math.floor(state.score));
     movesLeftDisplay.textContent = String(state.movesRemaining);
     moveBudgetDisplay.textContent = String(state.moveBudget);
-    levelObjectiveDisplay.textContent = state.objective;
+    levelObjectiveDisplay.textContent = state.speedPhases
+      ? `Phase ${state.currentPhaseIndex + 1}/${state.speedPhases.length} · ${state.objective}`
+      : state.objective;
     mouseControls.classList.toggle("tutorial-controls", state.levelNumber === 1);
     mouseControls.classList.toggle("pressure-controls", state.levelNumber === 2);
     mouseControls.classList.toggle("advanced-controls", state.levelNumber === 3);
@@ -602,15 +667,22 @@
       "aria-label",
       `${state.levelName}: terraced grain elevator with three silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Target ${state.targetSpeed} pixels per second; ${state.targetStability}-second safe-flow completion hold; ${state.movesRemaining} of ${state.moveBudget} adjustments remain.`
     );
-    const progress = Math.min(100, Math.floor(state.stableFor / state.targetStability * 100));
+    const progress = state.speedPhases
+      ? Math.min(100, Math.floor(
+        (state.completedPhases + state.stableFor / state.targetStability) / state.speedPhases.length * 100
+      ))
+      : Math.min(100, Math.floor(state.stableFor / state.targetStability * 100));
     levelProgressFill.style.width = `${progress}%`;
     levelProgressValue.textContent = `${progress}%`;
     levelProgressTrack.setAttribute("aria-valuenow", String(progress));
     const activeZone = state.transferZones.find((zone) => zone.active);
+    const cascadeZone = state.transferZones.find((zone) => zone.cascadeRisk);
     const mismatchedZones = state.transferZones.filter((zone) =>
       !isAtTargetSpeed(state.lanes[zone.leftLane]) || !isAtTargetSpeed(state.lanes[zone.rightLane])
     );
-    const collisionMessage = activeZone
+    const collisionMessage = cascadeZone
+      ? { state: "danger", text: `CASCADE WARNING · TRANSFER ${cascadeZone.label}` }
+      : activeZone
       ? { state: "danger", text: `COLLISION WARNING · TRANSFER ${activeZone.label}` }
       : mismatchedZones.length
         ? { state: "warning", text: `SPEED MISMATCH · TRANSFER ${mismatchedZones.map((zone) => zone.label).join(", ")}` }
@@ -761,14 +833,19 @@
       const leftMatches = isAtTargetSpeed(state.lanes[zone.leftLane]);
       const rightMatches = isAtTargetSpeed(state.lanes[zone.rightLane]);
       zone.mismatch = !leftMatches || !rightMatches;
+      const upstreamCollision = state.levelNumber === 3 && zone.label === "B" &&
+        state.transferZones.some((upstream) => upstream.label === "A" && upstream.active);
+      zone.cascadeRisk = Boolean(upstreamCollision && zone.mismatch);
 
       if (zone.mismatch && !zone.active) {
         const grainCollision = state.grains.some((particle) => grainCollidesWithTransfer(particle, zone));
-        if (grainCollision) {
+        if (grainCollision || zone.cascadeRisk) {
           zone.active = true;
           zone.contactFor = 0;
           playCue("collision");
-          liveStatus.textContent = `Grain collision at transfer ${zone.label}. Match both conveyor speeds to exactly ${state.targetSpeed} px/s.`;
+          liveStatus.textContent = zone.cascadeRisk
+            ? `Collision at transfer A is cascading into transfer B. Synchronize all three lines immediately.`
+            : `Grain collision at transfer ${zone.label}. Match both conveyor speeds to exactly ${state.targetSpeed} px/s.`;
         }
       }
 
@@ -829,6 +906,16 @@
     updateHud();
 
     if (state.stableFor >= state.targetStability) {
+      if (state.speedPhases && state.currentPhaseIndex < state.speedPhases.length - 1) {
+        state.completedPhases = state.currentPhaseIndex + 1;
+        state.score += 250;
+        applySpeedPhase(state.currentPhaseIndex + 1);
+        playCue("progress");
+        liveStatus.textContent = `Phase ${state.currentPhaseIndex} complete. New requirement: ${state.targetSpeed} px/s. Rebalance every line and clear both augers.`;
+        updateHud();
+        return;
+      }
+      if (state.speedPhases) state.completedPhases = state.speedPhases.length;
       state.score += 500;
       finish(
         "LEVEL COMPLETE",
@@ -1118,11 +1205,14 @@
   }
 
   function drawCollisionZone(zone, time) {
-    const color = zone.active ? "#ff7658" : zone.mismatch ? "#e4bd70" : "#a4d184";
+    const color = zone.active ? "#ff7658" : zone.cascadeRisk ? "#ff9878" : zone.mismatch ? "#e4bd70" : "#a4d184";
     const pulse = zone.active ? 2 + Math.sin(time * 0.012) * 2 : 0;
 
     ctx.save();
-    ctx.fillStyle = zone.active ? "rgba(255, 91, 61, 0.22)" : zone.mismatch ? "rgba(228, 189, 112, 0.13)" : "rgba(164, 209, 132, 0.1)";
+    ctx.fillStyle = zone.active
+      ? "rgba(255, 91, 61, 0.22)"
+      : zone.cascadeRisk ? "rgba(255, 152, 120, 0.2)"
+        : zone.mismatch ? "rgba(228, 189, 112, 0.13)" : "rgba(164, 209, 132, 0.1)";
     ctx.beginPath();
     ctx.arc(zone.x, zone.y, 15 + pulse, 0, Math.PI * 2);
     ctx.fill();
@@ -1140,11 +1230,11 @@
     ctx.fillStyle = color;
     ctx.textAlign = "center";
     ctx.font = '600 6px Consolas, "Courier New", monospace';
-    ctx.fillText(`COLLISION ${zone.label}`, zone.x, zone.y - 26);
+    ctx.fillText(zone.cascadeRisk ? `CASCADE ${zone.label}` : `COLLISION ${zone.label}`, zone.x, zone.y - 26);
 
     ctx.fillStyle = zone.active ? "#ffd9b1" : "#d7d2bb";
     ctx.font = '500 6px Consolas, "Courier New", monospace';
-    ctx.fillText(zone.active ? `JAM ${zone.contactFor.toFixed(1)}s` : zone.mismatch ? "ARMED" : "CLEAR", zone.x, zone.y + 2);
+    ctx.fillText(zone.active ? `JAM ${zone.contactFor.toFixed(1)}s` : zone.cascadeRisk ? "CASCADE" : zone.mismatch ? "ARMED" : "CLEAR", zone.x, zone.y + 2);
     ctx.restore();
   }
 
