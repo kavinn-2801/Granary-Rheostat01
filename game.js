@@ -26,6 +26,8 @@
   const messageCopy = document.querySelector("#message-copy");
   const restartButton = document.querySelector("#restart");
   const restartLabel = document.querySelector("#restart-label");
+  const nextLevelButton = document.querySelector("#next-level");
+  const nextLevelLabel = document.querySelector("#next-level-label");
   const shiftLabel = document.querySelector("#shift-label");
   const soundToggle = document.querySelector("#sound-toggle");
 
@@ -74,6 +76,9 @@
       name: "TUTORIAL ROOM",
       objective: "Learn exact rheostat alignment, keep transfer speeds synchronized, and hold safe flow for 15 seconds. No auger clogs in this room.",
       completionText: "All three belts matched 120 px/s and hopper levels stayed safe for 15 seconds. The next level introduces moving auger clogs.",
+      victoryTitle: "Tutorial mastered.",
+      moveBudgetFailureText: "The 12-move tutorial budget ran out before all belts could be synchronized and held safely.",
+      collisionFailureText: "Tutorial flow was lost when transfer {transfer} jammed before the 120 px/s safe-flow hold.",
       targetResistance: 2,
       targetStability: 15,
       moveBudget: 12,
@@ -89,6 +94,9 @@
       name: "HIGH PRESSURE",
       objective: "Synchronize all three belts across both transfers at 80 px/s. Clear two moving augers under a 3-move budget; exact matches refund one. Grain arrives in bursts. Hold safe flow for 20 seconds.",
       completionText: "Both transfers stayed collision-free, both moving augers cleared, all three belts matched 80 px/s, and hopper levels stayed safe for 20 seconds.",
+      victoryTitle: "High-pressure shift cleared.",
+      moveBudgetFailureText: "The 3-move high-pressure budget ran out before both augers and transfers were secured.",
+      collisionFailureText: "High-pressure flow was lost when transfer {transfer} jammed before the 80 px/s hold.",
       targetResistance: 3,
       targetStability: 20,
       moveBudget: 3,
@@ -129,6 +137,9 @@
       name: "ADVANCED CHAMBER",
       objective: "Survive three changing speed phases (60, 80, then 120 px/s) with 11 adjustments. Refunds require exact target resistance and speed while the adjusted auger is clear, every hopper is safe, and transfers are collision-free. Grain keeps moving during adjustments.",
       completionText: "All three changing speed phases were synchronized, every auger cycle cleared, and both transfers stayed collision-free.",
+      victoryTitle: "Advanced chamber mastered.",
+      moveBudgetFailureText: "The 11-adjustment chamber budget ran out before all three phases and auger cycles were complete.",
+      collisionFailureText: "Advanced phase {phase} was lost when transfer {transfer} caused a collision at {speed} px/s.",
       targetResistance: 4,
       targetSpeed: 60,
       targetStability: 4,
@@ -500,6 +511,9 @@
       levelName: level.name,
       objective: level.objective,
       completionText: level.completionText,
+      victoryTitle: level.victoryTitle,
+      moveBudgetFailureText: level.moveBudgetFailureText,
+      collisionFailureText: level.collisionFailureText,
       targetSpeed,
       targetStability: level.targetStability,
       moveBudget: level.moveBudget,
@@ -743,11 +757,13 @@
       ? "success"
       : kicker === "TRANSFER JAM" ? "collision" : "failure";
     messageKicker.textContent = kicker;
-    messageTitle.textContent = title;
+    messageTitle.textContent = completed ? state.victoryTitle : title;
     messageCopy.textContent = copy;
-    restartLabel.textContent = !completed
-      ? `Retry Level ${state.levelNumber}`
-      : state.levelNumber < levelDefinitions.length ? `Continue to Level ${state.levelNumber + 1}` : "Replay Level 3";
+    restartLabel.textContent = completed && state.levelNumber === levelDefinitions.length
+      ? `Replay Level ${state.levelNumber}`
+      : `Retry Level ${state.levelNumber}`;
+    nextLevelLabel.textContent = `Continue to Level ${state.levelNumber + 1}`;
+    nextLevelButton.hidden = !completed || state.levelNumber >= levelDefinitions.length;
     liveStatus.textContent = status;
     message.hidden = false;
     if (completed) playCue("complete");
@@ -818,11 +834,11 @@
     const feedbackHint = feedbackKind === "incorrect"
       ? " · OFF TARGET"
       : feedbackKind === "progress" ? " · CLOSER TO TARGET" : feedbackKind === "boost" ? " · AUGER BOOST" : "";
-    if (state.movesRemaining === 0 && !isShiftReady()) {
+    if (state.movesRemaining === 0) {
       finish(
         "LEVEL FAILED",
-        "Move budget exhausted.",
-        "No adjustments remain to clear the required augers and synchronize every conveyor.",
+        `Level ${state.levelNumber} move budget exhausted.`,
+        state.moveBudgetFailureText,
         "Move budget exhausted. Reset and plan your rheostat adjustments."
       );
       return;
@@ -886,8 +902,11 @@
       if (activeCollision.contactFor >= 2.5) {
         finish(
           "TRANSFER JAM",
-          "Conveyor collision.",
-          `The belts at transfer ${activeCollision.label} did not match ${state.targetSpeed} px/s.`,
+          `Critical grain collision at transfer ${activeCollision.label}.`,
+          state.collisionFailureText
+            .replace("{transfer}", activeCollision.label)
+            .replace("{speed}", String(state.targetSpeed))
+            .replace("{phase}", state.phaseName || state.levelName),
           `Transfer ${activeCollision.label} jammed because its conveyor speeds did not match exactly.`
         );
         updateHud();
@@ -911,7 +930,7 @@
       finish(
         "LEVEL FAILED",
         overflow ? "Hopper overflow." : "Auger starved.",
-        `Line ${failedLane.label} left its safe operating range.`,
+        `${state.levelName}: line ${failedLane.label} ${overflow ? "overflowed" : "ran dry"}. Keep every hopper in its safe range while completing the level objective.`,
         overflow ? `Line ${failedLane.label} overflowed. Reset and balance the rheostats.` : `Line ${failedLane.label} ran dry. Reset and balance the rheostats.`
       );
       updateHud();
@@ -1647,10 +1666,14 @@
   window.addEventListener("pointerdown", initializeAudio, { once: true });
   window.addEventListener("keydown", initializeAudio, { once: true });
   window.addEventListener("resize", resizeCanvas);
-  restartButton.addEventListener("click", () => {
-    if (messageKicker.textContent === "LEVEL COMPLETE" && state.levelNumber < levelDefinitions.length) {
-      currentLevelNumber = state.levelNumber + 1;
-    }
+  restartButton.addEventListener("click", resetGame);
+  nextLevelButton.addEventListener("click", () => {
+    if (
+      state.mode !== "finished" ||
+      messageKicker.textContent !== "LEVEL COMPLETE" ||
+      state.levelNumber >= levelDefinitions.length
+    ) return;
+    currentLevelNumber = state.levelNumber + 1;
     resetGame();
   });
   window.addEventListener("pagehide", () => window.cancelAnimationFrame(frameId), { once: true });
