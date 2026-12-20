@@ -38,7 +38,7 @@
         </div>
 
         <aside class="tutorial-guide" id="tutorial-guide" role="status" aria-live="polite">
-          STEP 1 · Select a line. − lowers resistance and speeds up its belt; + raises resistance and slows it down. Target: R 2 Ω / 120 px/s.
+          STEP 1 · Select a line. − lowers Ω and speeds it up; + raises Ω and slows it down. Target: R 2 Ω / 120 px/s. Start with 12 moves; only exact matches refund one.
         </aside>
 
         <div class="hud" aria-label="Game status">
@@ -51,12 +51,12 @@
             <span class="hud-value"><span id="sync-count">1</span><span class="hud-divider"> / </span>3</span>
           </div>
           <div class="hud-stat">
-            <span class="hud-label" title="+100 per first exact line match, +10 per stable second, +500 for a completed shift">SCORE</span>
+            <span class="hud-label" title="+100 per first exact line match, +10 per stable second, +500 for a completed level">SCORE</span>
             <span class="hud-value" id="score">100</span>
           </div>
           <div class="hud-stat">
             <span class="hud-label">MOVES LEFT</span>
-            <span class="hud-value"><span id="moves-left">7</span><span class="hud-divider"> / </span><span id="move-budget">7</span></span>
+            <span class="hud-value"><span id="moves-left">12</span><span class="hud-divider"> / </span><span id="move-budget">12</span></span>
           </div>
           <div class="hud-stat">
             <span class="hud-label">TARGET SPEED</span>
@@ -102,7 +102,7 @@
           <div class="mouse-lane">
             <button class="mouse-select" id="select-line-0" type="button" data-lane-select="0" aria-pressed="true">
               <span class="mouse-line">LINE 01 · WEST BIN</span>
-              <span class="mouse-readings"><span class="mouse-resistance" id="resistance-readout-0">R 1 Ω</span><span class="mouse-speed" id="speed-readout-0">240 px/s</span></span>
+              <span class="mouse-readings"><span class="mouse-resistance" id="resistance-readout-0">R 1 Ω</span><span class="mouse-speed" id="speed-readout-0">240 px/s</span><span class="mouse-target" id="target-readout-0">TARGET R 2 Ω · 120 px/s</span></span>
             </button>
             <div class="mouse-stepper">
               <button class="mouse-adjust" type="button" data-lane-adjust="0" data-direction="-1" aria-label="Decrease west bin coil resistance and speed up the conveyor">−</button>
@@ -112,7 +112,7 @@
           <div class="mouse-lane">
             <button class="mouse-select" id="select-line-1" type="button" data-lane-select="1" aria-pressed="false">
               <span class="mouse-line">LINE 02 · MID BIN</span>
-              <span class="mouse-readings"><span class="mouse-resistance" id="resistance-readout-1">R 4 Ω</span><span class="mouse-speed" id="speed-readout-1">60 px/s</span></span>
+              <span class="mouse-readings"><span class="mouse-resistance" id="resistance-readout-1">R 4 Ω</span><span class="mouse-speed" id="speed-readout-1">60 px/s</span><span class="mouse-target" id="target-readout-1">TARGET R 2 Ω · 120 px/s</span></span>
             </button>
             <div class="mouse-stepper">
               <button class="mouse-adjust" type="button" data-lane-adjust="1" data-direction="-1" aria-label="Decrease mid bin coil resistance and speed up the conveyor">−</button>
@@ -122,7 +122,7 @@
           <div class="mouse-lane">
             <button class="mouse-select" id="select-line-2" type="button" data-lane-select="2" aria-pressed="false">
               <span class="mouse-line">LINE 03 · EAST BIN</span>
-              <span class="mouse-readings"><span class="mouse-resistance" id="resistance-readout-2">R 2 Ω</span><span class="mouse-speed" id="speed-readout-2">120 px/s</span></span>
+              <span class="mouse-readings"><span class="mouse-resistance" id="resistance-readout-2">R 2 Ω</span><span class="mouse-speed" id="speed-readout-2">120 px/s</span><span class="mouse-target" id="target-readout-2">TARGET R 2 Ω · 120 px/s</span></span>
             </button>
             <div class="mouse-stepper">
               <button class="mouse-adjust" type="button" data-lane-adjust="2" data-direction="-1" aria-label="Decrease east bin coil resistance and speed up the conveyor">−</button>

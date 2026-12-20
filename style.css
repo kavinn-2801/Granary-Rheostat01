@@ -410,6 +410,27 @@ h1 span {
   background: rgba(15, 20, 16, 0.72);
 }
 
+.mouse-controls.tutorial-controls::before {
+  grid-column: 1 / -1;
+  color: #e8c071;
+  content: "TUTORIAL CONTROLS - TRY THE HIGHLIGHTED + / - BUTTONS";
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  padding: 1px 2px 2px;
+}
+
+.tutorial-controls .mouse-lane {
+  border-color: rgba(242, 183, 94, 0.34);
+  box-shadow: inset 0 0 14px rgba(242, 183, 94, 0.035);
+}
+
+.tutorial-controls .mouse-adjust:not(:disabled) {
+  border-color: rgba(242, 183, 94, 0.48);
+  color: #f4d28f;
+  background: rgba(242, 183, 94, 0.1);
+}
+
 .mouse-lane {
   display: flex;
   min-width: 0;
@@ -473,8 +494,17 @@ h1 span {
 
 .mouse-readings {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
+}
+
+.mouse-target {
+  color: #d3b875;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .mouse-speed {

@@ -7,6 +7,7 @@
   const stableTargetDisplay = document.querySelector("#stable-target");
   const timerDisplay = document.querySelector("#timer");
   const targetSpeedDisplay = document.querySelector("#target-speed");
+  const targetReadouts = [0, 1, 2].map((index) => document.querySelector(`#target-readout-${index}`));
   const scoreDisplay = document.querySelector("#score");
   const movesLeftDisplay = document.querySelector("#moves-left");
   const moveBudgetDisplay = document.querySelector("#move-budget");
@@ -74,7 +75,7 @@
       completionText: "All three belts matched 120 px/s and hopper levels stayed safe for 15 seconds. The next level introduces moving auger clogs.",
       targetResistance: 2,
       targetStability: 15,
-      moveBudget: 7,
+      moveBudget: 12,
       startupGrace: 20,
       augerRate: 6,
       lanes: laneLayout,
@@ -500,13 +501,13 @@
 
   function tutorialInstruction() {
     if (!state.tutorialSelected) {
-      return "STEP 1 · Select a line. − lowers resistance and speeds up its belt; + raises resistance and slows it down. Target: R 2 Ω / 120 px/s.";
+      return "STEP 1 · Select a line. − lowers Ω and speeds it up; + raises Ω and slows it down. Target: R 2 Ω / 120 px/s. Start with 12 moves; only exact matches refund one.";
     }
     if (!state.tutorialAdjusted) {
-      return "STEP 1 · Adjust the selected rheostat. Watch its resistance and conveyor speed update together.";
+      return "STEP 1 · Use the highlighted + / − controls. Resistance and conveyor speed update immediately.";
     }
     if (!state.tutorialMatched) {
-      return "STEP 2 · Tune to the exact target: R 2 Ω / 120 px/s. Only an exact match turns green and refunds a move.";
+      return "STEP 2 · Tune to exactly R 2 Ω / 120 px/s. An exact match turns green and refunds 1 move; near-matches do not.";
     }
     if (!state.lanes.every(isAtTargetSpeed)) {
       return "STEP 3 · Exact match confirmed: the green indicator and move refund require an exact speed. Match every line; transfer warnings flag belts that could collide.";
@@ -569,6 +570,7 @@
     movesLeftDisplay.textContent = String(state.movesRemaining);
     moveBudgetDisplay.textContent = String(state.moveBudget);
     levelObjectiveDisplay.textContent = state.objective;
+    mouseControls.classList.toggle("tutorial-controls", state.levelNumber === 1);
     tutorialGuide.hidden = state.levelNumber !== 1;
     if (!tutorialGuide.hidden) {
       const instruction = tutorialInstruction();
@@ -603,6 +605,7 @@
       const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
       speedReadout.textContent = `${speed} px/s`;
       speedReadout.dataset.speedMatch = String(speed === state.targetSpeed);
+      targetReadouts[index].textContent = `TARGET R ${state.targetResistance} Ω · ${state.targetSpeed} px/s`;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="-1"]`).disabled =
         state.mode !== "playing" || state.movesRemaining === 0 || lane.resistance === minResistance;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="1"]`).disabled =
