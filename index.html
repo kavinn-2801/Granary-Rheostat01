@@ -52,8 +52,41 @@
           </div>
         </div>
 
+        <div class="mouse-controls" role="group" aria-label="Mouse rheostat controls">
+          <div class="mouse-lane">
+            <button class="mouse-select" id="select-line-0" type="button" data-lane-select="0" aria-pressed="true">
+              <span class="mouse-line">LINE 01 · WEST BIN</span>
+              <span class="mouse-flow" id="flow-readout-0">FLOW 03</span>
+            </button>
+            <div class="mouse-stepper">
+              <button class="mouse-adjust" type="button" data-lane-adjust="0" data-direction="-1" aria-label="Decrease west bin flow">−</button>
+              <button class="mouse-adjust" type="button" data-lane-adjust="0" data-direction="1" aria-label="Increase west bin flow">+</button>
+            </div>
+          </div>
+          <div class="mouse-lane">
+            <button class="mouse-select" id="select-line-1" type="button" data-lane-select="1" aria-pressed="false">
+              <span class="mouse-line">LINE 02 · MID BIN</span>
+              <span class="mouse-flow" id="flow-readout-1">FLOW 01</span>
+            </button>
+            <div class="mouse-stepper">
+              <button class="mouse-adjust" type="button" data-lane-adjust="1" data-direction="-1" aria-label="Decrease mid bin flow">−</button>
+              <button class="mouse-adjust" type="button" data-lane-adjust="1" data-direction="1" aria-label="Increase mid bin flow">+</button>
+            </div>
+          </div>
+          <div class="mouse-lane">
+            <button class="mouse-select" id="select-line-2" type="button" data-lane-select="2" aria-pressed="false">
+              <span class="mouse-line">LINE 03 · EAST BIN</span>
+              <span class="mouse-flow" id="flow-readout-2">FLOW 02</span>
+            </button>
+            <div class="mouse-stepper">
+              <button class="mouse-adjust" type="button" data-lane-adjust="2" data-direction="-1" aria-label="Decrease east bin flow">−</button>
+              <button class="mouse-adjust" type="button" data-lane-adjust="2" data-direction="1" aria-label="Increase east bin flow">+</button>
+            </div>
+          </div>
+        </div>
+
         <footer class="game-footer">
-          <p class="live-status" id="live-status" aria-live="polite">Prime the three lines at FLOW 02 during the 10-second start-up. Click a panel or press 1, 2, or 3 to select a line.</p>
+          <p class="live-status" id="live-status" aria-live="polite">Prime the three lines at FLOW 02 during the 10-second start-up. Select a line card or click its canvas panel.</p>
           <div class="controls" aria-label="Controls">
             <span><kbd>1–3</kbd> <span class="control-copy">SELECT LINE</span></span>
             <span><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd> <span class="control-copy">SET FLOW</span></span>

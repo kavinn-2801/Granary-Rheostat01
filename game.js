@@ -5,6 +5,7 @@
   const stableTimeDisplay = document.querySelector("#stable-time");
   const timerDisplay = document.querySelector("#timer");
   const liveStatus = document.querySelector("#live-status");
+  const mouseControls = document.querySelector(".mouse-controls");
   const message = document.querySelector("#screen-message");
   const messageKicker = document.querySelector("#message-kicker");
   const messageTitle = document.querySelector("#message-title");
@@ -69,7 +70,7 @@
     };
     previousTime = 0;
     message.hidden = true;
-    liveStatus.textContent = "Prime the three lines at FLOW 02 during the 10-second start-up. Click a panel or press 1, 2, or 3 to select a line.";
+    liveStatus.textContent = "Prime the three lines at FLOW 02 during the 10-second start-up. Select a line card or click its canvas panel.";
     updateHud();
   }
 
@@ -86,6 +87,17 @@
     safeCount.textContent = String(state.lanes.filter(isSafe).length);
     stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
     timerDisplay.textContent = formatTime(state.elapsed);
+    state.lanes.forEach((lane, index) => {
+      const selectButton = document.querySelector(`#select-line-${index}`);
+      const flowReadout = document.querySelector(`#flow-readout-${index}`);
+      selectButton.setAttribute("aria-pressed", String(index === state.selected));
+      selectButton.disabled = state.mode !== "playing";
+      flowReadout.textContent = `FLOW ${String(lane.flow).padStart(2, "0")}`;
+      mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="-1"]`).disabled =
+        state.mode !== "playing" || lane.flow === 0;
+      mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="1"]`).disabled =
+        state.mode !== "playing" || lane.flow === 3;
+    });
   }
 
   function finish(kicker, title, copy, status) {
@@ -95,13 +107,15 @@
     messageCopy.textContent = copy;
     liveStatus.textContent = status;
     message.hidden = false;
+    updateHud();
   }
 
   function selectLane(index) {
-    if (index < 0 || index >= state.lanes.length) return;
+    if (state.mode !== "playing" || index < 0 || index >= state.lanes.length) return;
     state.selected = index;
     const lane = state.lanes[index];
     liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · FLOW ${String(lane.flow).padStart(2, "0")}.`;
+    updateHud();
   }
 
   function adjustFlow(direction) {
@@ -812,6 +826,7 @@
   }
 
   function adjustPanelAt(event) {
+    if (state.mode !== "playing") return;
     const rect = canvas.getBoundingClientRect();
     const scale = Math.min(rect.width / world.width, rect.height / world.height);
     const offsetX = (rect.width - world.width * scale) / 2;
@@ -829,14 +844,29 @@
     else if (x > lane.panelX + 105) adjustFlow(1);
   }
 
+  mouseControls.addEventListener("click", (event) => {
+    const selectButton = event.target.closest("[data-lane-select]");
+    if (selectButton) {
+      selectLane(Number(selectButton.dataset.laneSelect));
+      return;
+    }
+
+    const adjustButton = event.target.closest("[data-lane-adjust]");
+    if (!adjustButton || state.mode !== "playing") return;
+    selectLane(Number(adjustButton.dataset.laneAdjust));
+    adjustFlow(Number(adjustButton.dataset.direction));
+  });
+
   function togglePause() {
     if (state.mode === "playing") {
       state.mode = "paused";
       liveStatus.textContent = "Shift paused. Press Space to resume.";
+      updateHud();
     } else if (state.mode === "paused") {
       state.mode = "playing";
       liveStatus.textContent = "Shift resumed. Keep the three hoppers in the green.";
       previousTime = 0;
+      updateHud();
     }
   }
 
