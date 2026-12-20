@@ -48,6 +48,10 @@
       fill: 53, flow: 2
     }
   ];
+  const transferLayout = [
+    { label: "A", name: "WEST / MID", leftLane: 0, rightLane: 1, start: { x: 302, y: 340 }, end: { x: 338, y: 294 }, x: 320, y: 317 },
+    { label: "B", name: "MID / EAST", leftLane: 1, rightLane: 2, start: { x: 622, y: 294 }, end: { x: 658, y: 248 }, x: 640, y: 271 }
+  ];
 
   let state;
   let frameId = 0;
@@ -60,7 +64,8 @@
       stableFor: 0,
       flowStarted: false,
       selected: 0,
-      lanes: laneLayout.map((lane) => ({ ...lane, fill: lane.fill, flow: lane.flow }))
+      lanes: laneLayout.map((lane) => ({ ...lane, fill: lane.fill, flow: lane.flow })),
+      transferZones: transferLayout.map((zone) => ({ ...zone, contactFor: 0, active: false }))
     };
     previousTime = 0;
     message.hidden = true;
@@ -121,6 +126,35 @@
       state.flowStarted = true;
       liveStatus.textContent = "Feed is live. Keep each hopper in the green and hold all lines at FLOW 02.";
     }
+
+    let activeCollision = null;
+    for (const zone of state.transferZones) {
+      const colliding = state.lanes[zone.leftLane].flow === 3 && state.lanes[zone.rightLane].flow === 3;
+      if (colliding) {
+        zone.contactFor += delta;
+        if (!zone.active) liveStatus.textContent = `Collision warning at transfer ${zone.label}. Reduce one of the adjacent feeds.`;
+        zone.active = true;
+        activeCollision = zone;
+      } else {
+        if (zone.active) liveStatus.textContent = `Transfer ${zone.label} cleared. Keep adjacent feeds below MAX.`;
+        zone.active = false;
+        zone.contactFor = 0;
+      }
+    }
+
+    if (activeCollision) {
+      state.stableFor = 0;
+      if (activeCollision.contactFor >= 2.5) {
+        finish(
+          "TRANSFER JAM",
+          "Conveyor collision.",
+          `Both feeds hit MAX at transfer ${activeCollision.label}.`,
+          `Transfer ${activeCollision.label} jammed when adjacent grain feeds collided. Reset and reduce one feed.`
+        );
+        updateHud();
+        return;
+      }
+    }
     let failedLane = null;
 
     for (const lane of state.lanes) {
@@ -145,7 +179,7 @@
       return;
     }
 
-    const balanced = state.lanes.every((lane) => lane.flow === targetFlow && isSafe(lane));
+    const balanced = !activeCollision && state.lanes.every((lane) => lane.flow === targetFlow && isSafe(lane));
     state.stableFor = balanced ? state.stableFor + delta : 0;
     updateHud();
 
@@ -392,6 +426,103 @@
       ctx.ellipse(grainX, y + 4 + Math.sin(grainX) * 1.4, 3.2, 1.8, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  function drawTransferBelt(zone, time) {
+    const points = [zone.start, zone.end];
+    path(points);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#202a27";
+    ctx.lineWidth = 19;
+    ctx.stroke();
+    path(points);
+    ctx.strokeStyle = "#a19c7d";
+    ctx.lineWidth = 14;
+    ctx.stroke();
+    path(points);
+    ctx.strokeStyle = "#3b4740";
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    path(points);
+    ctx.strokeStyle = "rgba(227, 210, 160, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const dx = zone.end.x - zone.start.x;
+    const dy = zone.end.y - zone.start.y;
+    ctx.strokeStyle = "rgba(222, 209, 166, 0.52)";
+    ctx.lineWidth = 1;
+    for (let roller = 0; roller <= 4; roller += 1) {
+      const amount = roller / 4;
+      const x = zone.start.x + dx * amount;
+      const y = zone.start.y + dy * amount;
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#343e37";
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    const flow = Math.max(
+      state.lanes[zone.leftLane].flow,
+      state.lanes[zone.rightLane].flow
+    );
+    if (flow > 0) {
+      const grainCount = flow + 1;
+      for (let grain = 0; grain < grainCount; grain += 1) {
+        const amount = (time * (0.00007 + flow * 0.000035) + grain / grainCount) % 1;
+        const x = zone.start.x + dx * amount;
+        const y = zone.start.y + dy * amount;
+        ctx.fillStyle = zone.active ? "#ff8b57" : "#f2c46f";
+        ctx.beginPath();
+        ctx.ellipse(x, y, 3, 2, -0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.save();
+    ctx.translate(zone.end.x - 3, zone.end.y + 4);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.fillStyle = "#e7c77f";
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-2, -4);
+    ctx.lineTo(-2, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.lineCap = "butt";
+  }
+
+  function drawCollisionZone(zone, time) {
+    const color = zone.active ? "#ff7658" : "#e4bd70";
+    const pulse = zone.active ? 2 + Math.sin(time * 0.012) * 2 : 0;
+
+    ctx.save();
+    ctx.fillStyle = zone.active ? "rgba(255, 91, 61, 0.22)" : "rgba(228, 189, 112, 0.13)";
+    ctx.beginPath();
+    ctx.arc(zone.x, zone.y, 15 + pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = zone.active ? 2.5 : 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(zone.x, zone.y, 20 + pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "rgba(19, 26, 21, 0.94)";
+    roundedRect(zone.x - 38, zone.y - 34, 76, 11, 2);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.font = '600 6px Consolas, "Courier New", monospace';
+    ctx.fillText(`COLLISION ${zone.label}`, zone.x, zone.y - 26);
+
+    ctx.fillStyle = zone.active ? "#ffd9b1" : "#d7d2bb";
+    ctx.font = '500 6px Consolas, "Courier New", monospace';
+    ctx.fillText(zone.active ? `JAM ${zone.contactFor.toFixed(1)}s` : "CLEAR", zone.x, zone.y + 2);
+    ctx.restore();
   }
 
   function drawChute(lane, time) {
@@ -656,7 +787,9 @@
     drawTerraces();
     for (const lane of state.lanes) drawSilo(lane, time);
     for (const lane of state.lanes) drawConveyor(lane, time);
+    for (const zone of state.transferZones) drawTransferBelt(zone, time);
     for (const lane of state.lanes) drawChute(lane, time);
+    for (const zone of state.transferZones) drawCollisionZone(zone, time);
     for (const lane of state.lanes) drawHopper(lane, time);
     state.lanes.forEach((lane, index) => drawRheostat(lane, index, time));
     for (const lane of state.lanes) drawWarning(lane, time);
