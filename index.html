@@ -24,7 +24,7 @@
             <p class="eyebrow">ELEVATOR CONTROL // SHIFT 04</p>
             <h1>Silo-Chute <span>Rheostat</span></h1>
           </div>
-          <p class="objective">Clear auger clogs with brief speed boosts, then match every belt to <strong>120 px/s</strong> and keep hopper levels in the green.<br>Plan within the 7-move budget; advanced shifts cycle moving clogs.</p>
+          <p class="objective">Clear auger clogs with brief speed boosts, then match every belt to <strong>120 px/s</strong> and keep hopper levels in the green.<br>Plan within the 7-move budget; only exact 120 px/s adjustments refund a move.</p>
         </div>
 
         <div class="hud" aria-label="Game status">
@@ -38,7 +38,7 @@
           </div>
           <div class="hud-stat">
             <span class="hud-label">MOVES LEFT</span>
-            <span class="hud-value"><span id="moves-left">7</span><span class="hud-divider"> / </span>7</span>
+            <span class="hud-value"><span id="moves-left">7</span><span class="hud-divider"> / </span><span id="move-budget">7</span></span>
           </div>
           <div class="hud-stat">
             <span class="hud-label">TARGET SPEED</span>
@@ -55,7 +55,7 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game" aria-label="Terraced grain elevator with three interconnected silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Each shift has seven rheostat adjustments. Line 02 starts with a clogged auger: briefly boost its conveyor above 120 pixels per second to clear it, then return to the target speed. Advanced shifts animate and cycle the clog through sweep, bob, and orbit patterns."></canvas>
+          <canvas id="game" aria-label="Terraced grain elevator with three interconnected silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Each shift has seven rheostat adjustments. Adjustments that produce exactly 120 pixels per second refund one move; approximate speeds do not. Line 02 starts with a clogged auger: briefly boost its conveyor above 120 pixels per second to clear it, then return to the target speed. Advanced shifts animate and cycle the clog through sweep, bob, and orbit patterns."></canvas>
           <div class="screen-message" id="screen-message" hidden>
             <p class="message-kicker" id="message-kicker">SHIFT COMPLETE</p>
             <h2 id="message-title">Speed synchronized.</h2>
@@ -108,7 +108,7 @@
         </footer>
       </section>
 
-      <p class="page-note">7 MOVES PER SHIFT · CLEAR AUGER CLOGS · TARGET 120 PX/S <span>✦</span></p>
+      <p class="page-note">7 MOVES PER SHIFT · EXACT MATCH REFUNDS · TARGET 120 PX/S <span>✦</span></p>
     </main>
   </body>
 </html>

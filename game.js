@@ -6,6 +6,7 @@
   const stableTimeDisplay = document.querySelector("#stable-time");
   const timerDisplay = document.querySelector("#timer");
   const movesLeftDisplay = document.querySelector("#moves-left");
+  const moveBudgetDisplay = document.querySelector("#move-budget");
   const liveStatus = document.querySelector("#live-status");
   const mouseControls = document.querySelector(".mouse-controls");
   const message = document.querySelector("#screen-message");
@@ -347,6 +348,7 @@
     stableTimeDisplay.textContent = state.stableFor.toFixed(1).padStart(4, "0");
     timerDisplay.textContent = formatTime(state.elapsed);
     movesLeftDisplay.textContent = String(state.movesRemaining);
+    moveBudgetDisplay.textContent = String(moveBudget);
     state.lanes.forEach((lane, index) => {
       const selectButton = document.querySelector(`#select-line-${index}`);
       const resistanceReadout = document.querySelector(`#resistance-readout-${index}`);
@@ -396,11 +398,14 @@
     lane.resistance = nextResistance;
     state.movesRemaining -= 1;
     state.stableFor = 0;
+    const exactMatch = isAtTargetSpeed(lane);
+    if (exactMatch) state.movesRemaining = Math.min(moveBudget, state.movesRemaining + 1);
     const directionText = direction > 0 ? "slowed" : "sped up";
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
     const clogHint = lane.clogged
-      ? speed > targetSpeed ? " · CLEARING AUGER" : " · BOOST ABOVE 120 PX/S TO CLEAR AUGER"
+      ? speed > targetSpeed ? " · CLEARING AUGER" : exactMatch ? " · AUGER STILL CLOGGED" : " · BOOST ABOVE 120 PX/S TO CLEAR AUGER"
       : speed === targetSpeed ? " · MATCH" : " · target is 120 px/s";
+    const refundHint = exactMatch ? " · EXACT MATCH: MOVE REFUNDED" : "";
     if (state.movesRemaining === 0 && !isShiftReady()) {
       finish(
         "SHIFT LOST",
@@ -412,7 +417,7 @@
     }
     liveStatus.textContent = state.movesRemaining === 0
       ? "Move budget used. Hold all three conveyors at exactly 120 px/s to finish the shift."
-      : `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint} · ${state.movesRemaining} moves left.`;
+      : `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}${refundHint} · ${state.movesRemaining} moves left.`;
     updateHud();
   }
 
