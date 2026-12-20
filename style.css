@@ -430,6 +430,16 @@ h1 span {
   padding: 1px 2px 2px;
 }
 
+.mouse-controls.advanced-controls::before {
+  grid-column: 1 / -1;
+  color: #a4d5d0;
+  content: "ADVANCED CHAMBER - WEST R2 / MID R3 / EAST R4 - ALL TARGET 60 PX/S";
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  padding: 1px 2px 2px;
+}
+
 .tutorial-controls .mouse-lane {
   border-color: rgba(242, 183, 94, 0.34);
   box-shadow: inset 0 0 14px rgba(242, 183, 94, 0.035);
@@ -448,6 +458,15 @@ h1 span {
 .pressure-controls .mouse-adjust:not(:disabled) {
   border-color: rgba(239, 128, 99, 0.42);
   color: #ffc0a6;
+}
+
+.advanced-controls .mouse-lane {
+  border-color: rgba(125, 196, 190, 0.3);
+}
+
+.advanced-controls .mouse-adjust:not(:disabled) {
+  border-color: rgba(125, 196, 190, 0.45);
+  color: #b7e5df;
 }
 
 .mouse-lane {

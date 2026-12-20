@@ -125,10 +125,11 @@
       ]
     },
     {
-      name: "NIGHT SHIFT",
-      objective: "Clear both moving augers, match every belt to 60 px/s, and hold safe flow for 25 seconds.",
-      completionText: "All three belts matched 60 px/s, both moving augers cleared, and hopper levels stayed safe for 25 seconds.",
+      name: "ADVANCED CHAMBER",
+      objective: "Balance three connected arrays: West R 2 Ω, Mid R 3 Ω, East R 4 Ω. Their calibrated drives must each deliver 60 px/s; clear both moving augers and hold safe flow for 25 seconds.",
+      completionText: "All three differently calibrated arrays held 60 px/s, both moving augers cleared, and both transfers stayed synchronized for 25 seconds.",
       targetResistance: 4,
+      targetSpeed: 60,
       targetStability: 25,
       moveBudget: 5,
       startupGrace: 10,
@@ -142,21 +143,21 @@
           siloX: 170, siloTop: 68, siloBottom: 242, siloWidth: 108, coneBottom: 292, outletY: 305,
           hopperX: 260, hopperTop: 312, panelX: 32, panelY: 392,
           path: [{ x: 170, y: 304 }, { x: 170, y: 322 }, { x: 224, y: 322 }, { x: 254, y: 330 }],
-          fill: 58, resistance: 1
+          fill: 58, resistance: 1, targetResistance: 2, driveRatio: 2, augerRate: 6
         },
         {
           label: "02", name: "MID BIN", tierX: 340, tierTop: 286, tierWidth: 300,
           siloX: 485, siloTop: 42, siloBottom: 210, siloWidth: 108, coneBottom: 260, outletY: 274,
           hopperX: 565, hopperTop: 258, panelX: 370, panelY: 326,
           path: [{ x: 485, y: 273 }, { x: 485, y: 281 }, { x: 530, y: 281 }, { x: 560, y: 288 }],
-          fill: 42, resistance: 4, clogged: true
+          fill: 42, resistance: 4, targetResistance: 3, driveRatio: 4 / 3, augerRate: 4, clogged: true
         },
         {
           label: "03", name: "EAST BIN", tierX: 640, tierTop: 230, tierWidth: 320,
           siloX: 810, siloTop: 8, siloBottom: 160, siloWidth: 108, coneBottom: 210, outletY: 223,
           hopperX: 870, hopperTop: 202, panelX: 690, panelY: 270,
           path: [{ x: 810, y: 222 }, { x: 810, y: 230 }, { x: 850, y: 230 }, { x: 864, y: 237 }],
-          fill: 53, resistance: 4, clogged: true
+          fill: 53, resistance: 4, targetResistance: 4, driveRatio: 1, augerRate: 3, clogged: true
         }
       ],
       transfers: [
@@ -335,8 +336,10 @@
   }
 
   function speedForSegment(segment) {
-    const resistance = Math.min(...segment.speedLanes.map((laneIndex) => state.lanes[laneIndex].resistance));
-    return conveyorSpeedForResistance(resistance);
+    return Math.min(...segment.speedLanes.map((laneIndex) => {
+      const lane = state.lanes[laneIndex];
+      return conveyorSpeedForResistance(lane.resistance, lane.driveRatio);
+    }));
   }
 
   function grainPosition(particle) {
@@ -443,14 +446,20 @@
 
   function resetGame() {
     const level = levelDefinitions[currentLevelNumber - 1];
-    const targetSpeed = conveyorSpeedForResistance(level.targetResistance);
-    const lanes = level.lanes.map((lane) => ({ ...lane, clogged: Boolean(lane.clogged) }));
+    const targetSpeed = level.targetSpeed || conveyorSpeedForResistance(level.targetResistance);
+    const lanes = level.lanes.map((lane) => ({
+      ...lane,
+      clogged: Boolean(lane.clogged),
+      targetResistance: lane.targetResistance || level.targetResistance,
+      driveRatio: lane.driveRatio || 1,
+      augerRate: lane.augerRate || level.augerRate
+    }));
     const grainRoutes = buildGrainRoutes(lanes, level.transfers);
     state = {
       mode: "playing",
       elapsed: 0,
       stableFor: 0,
-      score: lanes.filter((lane) => conveyorSpeedForResistance(lane.resistance) === targetSpeed).length * 100,
+      score: lanes.filter((lane) => conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === targetSpeed).length * 100,
       movesRemaining: level.moveBudget,
       flowStarted: false,
       selected: 0,
@@ -461,12 +470,10 @@
       levelName: level.name,
       objective: level.objective,
       completionText: level.completionText,
-      targetResistance: level.targetResistance,
       targetSpeed,
       targetStability: level.targetStability,
       moveBudget: level.moveBudget,
       startupGrace: level.startupGrace,
-      augerRate: level.augerRate,
       clogCycleDuration: level.clogCycleDuration,
       clogMovementIntensity: level.clogMovementIntensity,
       lanes: lanes.map((lane) => ({
@@ -475,7 +482,7 @@
         clogOffsetX: 0,
         clogOffsetY: 0,
         clogPatternName: "STATIC",
-        matchScoreAwarded: conveyorSpeedForResistance(lane.resistance) === targetSpeed,
+        matchScoreAwarded: conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === targetSpeed,
         feedbackKind: "",
         feedbackUntil: 0,
         blockageSoundPlayed: false
@@ -500,12 +507,12 @@
     return lane.fill >= safeMinimum && lane.fill <= safeMaximum;
   }
 
-  function conveyorSpeedForResistance(resistance) {
-    return maxConveyorSpeed / resistance;
+  function conveyorSpeedForResistance(resistance, driveRatio = 1) {
+    return maxConveyorSpeed / (resistance * driveRatio);
   }
 
   function isAtTargetSpeed(lane) {
-    return conveyorSpeedForResistance(lane.resistance) === state.targetSpeed;
+    return conveyorSpeedForResistance(lane.resistance, lane.driveRatio) === state.targetSpeed;
   }
 
   function isShiftReady() {
@@ -560,7 +567,7 @@
         }
       }
 
-      const speed = conveyorSpeedForResistance(lane.resistance);
+      const speed = conveyorSpeedForResistance(lane.resistance, lane.driveRatio);
       if (speed <= state.targetSpeed) continue;
 
       lane.clogProgress += delta * (speed / state.targetSpeed - 1);
@@ -585,6 +592,7 @@
     levelObjectiveDisplay.textContent = state.objective;
     mouseControls.classList.toggle("tutorial-controls", state.levelNumber === 1);
     mouseControls.classList.toggle("pressure-controls", state.levelNumber === 2);
+    mouseControls.classList.toggle("advanced-controls", state.levelNumber === 3);
     tutorialGuide.hidden = state.levelNumber !== 1;
     if (!tutorialGuide.hidden) {
       const instruction = tutorialInstruction();
@@ -616,10 +624,10 @@
       selectButton.setAttribute("aria-pressed", String(index === state.selected));
       selectButton.disabled = state.mode !== "playing";
       resistanceReadout.textContent = `R ${lane.resistance} Ω`;
-      const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
+      const speed = Math.round(conveyorSpeedForResistance(lane.resistance, lane.driveRatio));
       speedReadout.textContent = `${speed} px/s`;
-      speedReadout.dataset.speedMatch = String(speed === state.targetSpeed);
-      targetReadouts[index].textContent = `TARGET R ${state.targetResistance} Ω · ${state.targetSpeed} px/s`;
+      speedReadout.dataset.speedMatch = String(isAtTargetSpeed(lane));
+      targetReadouts[index].textContent = `TARGET R ${lane.targetResistance} Ω · ${state.targetSpeed} px/s`;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="-1"]`).disabled =
         state.mode !== "playing" || state.movesRemaining === 0 || lane.resistance === minResistance;
       mouseControls.querySelector(`[data-lane-adjust="${index}"][data-direction="1"]`).disabled =
@@ -662,7 +670,7 @@
     state.selected = index;
     if (state.levelNumber === 1) state.tutorialSelected = true;
     const lane = state.lanes[index];
-    const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
+    const speed = Math.round(conveyorSpeedForResistance(lane.resistance, lane.driveRatio));
     liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · R ${lane.resistance} Ω · ${speed} px/s${speed === state.targetSpeed ? " · MATCH" : ` · TARGET ${state.targetSpeed} PX/S`}.`;
     updateHud();
   }
@@ -676,7 +684,7 @@
     const lane = state.lanes[state.selected];
     const nextResistance = Math.max(minResistance, Math.min(maxResistance, lane.resistance + direction));
     if (nextResistance === lane.resistance) return;
-    const previousSpeed = conveyorSpeedForResistance(lane.resistance);
+    const previousSpeed = conveyorSpeedForResistance(lane.resistance, lane.driveRatio);
     initializeAudio();
     if (state.levelNumber === 1) {
       state.tutorialSelected = true;
@@ -688,7 +696,7 @@
     const exactMatch = isAtTargetSpeed(lane);
     if (exactMatch && state.levelNumber === 1) state.tutorialMatched = true;
     if (exactMatch) state.movesRemaining = Math.min(state.moveBudget, state.movesRemaining + 1);
-    const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
+    const speed = Math.round(conveyorSpeedForResistance(lane.resistance, lane.driveRatio));
     const feedbackKind = exactMatch
       ? "match"
       : lane.clogged && speed > state.targetSpeed
@@ -790,7 +798,7 @@
     let failedLane = null;
 
     for (const lane of state.lanes) {
-      const rate = inflowRateForResistance(lane.resistance) - (lane.clogged ? 0 : state.augerRate);
+      const rate = inflowRateForResistance(lane.resistance) - (lane.clogged ? 0 : lane.augerRate);
       lane.fill += rate * delta;
       if (lane.fill <= 0 || lane.fill >= 100) {
         lane.fill = Math.max(0, Math.min(100, lane.fill));
@@ -1023,7 +1031,7 @@
     const x = lane.tierX + 12;
     const y = lane.tierTop - 8;
     const width = lane.tierWidth - 24;
-    const conveyorSpeed = conveyorSpeedForResistance(lane.resistance);
+    const conveyorSpeed = conveyorSpeedForResistance(lane.resistance, lane.driveRatio);
     ctx.fillStyle = "#202a27";
     ctx.fillRect(x, y, width, 15);
     ctx.fillStyle = "#9c997e";
