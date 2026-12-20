@@ -248,6 +248,23 @@ h1 span {
   outline-offset: 2px;
 }
 
+.tutorial-guide {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(242, 183, 94, 0.25);
+  border-left: 3px solid var(--amber);
+  border-radius: 5px;
+  color: #e2d5b5;
+  background: rgba(242, 183, 94, 0.055);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.tutorial-guide[hidden] {
+  display: none;
+}
+
 .hud {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

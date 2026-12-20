@@ -15,6 +15,7 @@
   const levelProgressValue = document.querySelector("#level-progress-value");
   const collisionStatus = document.querySelector("#collision-status");
   const levelObjectiveDisplay = document.querySelector("#level-objective");
+  const tutorialGuide = document.querySelector("#tutorial-guide");
   const liveStatus = document.querySelector("#live-status");
   const mouseControls = document.querySelector(".mouse-controls");
   const message = document.querySelector("#screen-message");
@@ -52,7 +53,7 @@
       siloX: 480, siloTop: 37, siloBottom: 207, siloWidth: 108, coneBottom: 258, outletY: 271,
       hopperX: 560, hopperTop: 273, panelX: 358, panelY: 343,
       path: [{ x: 480, y: 270 }, { x: 480, y: 277 }, { x: 520, y: 277 }, { x: 554, y: 284 }],
-      fill: 42, resistance: 4, clogged: true, clogProgress: 0
+      fill: 42, resistance: 4
     },
     {
       label: "03", name: "EAST BIN", tierX: 640, tierTop: 256, tierWidth: 320,
@@ -68,13 +69,13 @@
   ];
   const levelDefinitions = [
     {
-      name: "STARTER",
-      objective: "Clear one auger, match every belt to 120 px/s, and hold safe flow for 15 seconds.",
-      completionText: "All three belts matched 120 px/s, the auger cleared, and hopper levels stayed safe for 15 seconds.",
+      name: "TUTORIAL ROOM",
+      objective: "Learn exact rheostat alignment, keep transfer speeds synchronized, and hold safe flow for 15 seconds. No auger clogs in this room.",
+      completionText: "All three belts matched 120 px/s and hopper levels stayed safe for 15 seconds. The next level introduces moving auger clogs.",
       targetResistance: 2,
       targetStability: 15,
       moveBudget: 7,
-      startupGrace: 10,
+      startupGrace: 20,
       augerRate: 6,
       lanes: laneLayout,
       transfers: transferLayout
@@ -441,6 +442,9 @@
       movesRemaining: level.moveBudget,
       flowStarted: false,
       selected: 0,
+      tutorialSelected: false,
+      tutorialAdjusted: false,
+      tutorialMatched: false,
       levelNumber: currentLevelNumber,
       levelName: level.name,
       objective: level.objective,
@@ -492,6 +496,22 @@
 
   function isShiftReady() {
     return state.lanes.every((lane) => isAtTargetSpeed(lane) && isSafe(lane) && !lane.clogged);
+  }
+
+  function tutorialInstruction() {
+    if (!state.tutorialSelected) {
+      return "STEP 1 · Select a line. − lowers resistance and speeds up its belt; + raises resistance and slows it down. Target: R 2 Ω / 120 px/s.";
+    }
+    if (!state.tutorialAdjusted) {
+      return "STEP 1 · Adjust the selected rheostat. Watch its resistance and conveyor speed update together.";
+    }
+    if (!state.tutorialMatched) {
+      return "STEP 2 · Tune to the exact target: R 2 Ω / 120 px/s. Only an exact match turns green and refunds a move.";
+    }
+    if (!state.lanes.every(isAtTargetSpeed)) {
+      return "STEP 3 · Exact match confirmed: the green indicator and move refund require an exact speed. Match every line; transfer warnings flag belts that could collide.";
+    }
+    return "STEP 4 · Transfers are synchronized. Keep all hopper levels safe and hold the exact match for 15 seconds. Moving auger clogs begin in Level 2.";
   }
 
   function inflowRateForResistance(resistance) {
@@ -549,6 +569,11 @@
     movesLeftDisplay.textContent = String(state.movesRemaining);
     moveBudgetDisplay.textContent = String(state.moveBudget);
     levelObjectiveDisplay.textContent = state.objective;
+    tutorialGuide.hidden = state.levelNumber !== 1;
+    if (!tutorialGuide.hidden) {
+      const instruction = tutorialInstruction();
+      if (tutorialGuide.textContent !== instruction) tutorialGuide.textContent = instruction;
+    }
     canvas.setAttribute(
       "aria-label",
       `${state.levelName}: terraced grain elevator with three silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Target ${state.targetSpeed} pixels per second; ${state.targetStability}-second safe-flow completion hold; ${state.movesRemaining} of ${state.moveBudget} adjustments remain.`
@@ -618,6 +643,7 @@
     if (state.mode !== "playing" || index < 0 || index >= state.lanes.length) return;
     initializeAudio();
     state.selected = index;
+    if (state.levelNumber === 1) state.tutorialSelected = true;
     const lane = state.lanes[index];
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
     liveStatus.textContent = `Line ${lane.label} selected · ${lane.name} · R ${lane.resistance} Ω · ${speed} px/s${speed === state.targetSpeed ? " · MATCH" : ` · TARGET ${state.targetSpeed} PX/S`}.`;
@@ -635,10 +661,15 @@
     if (nextResistance === lane.resistance) return;
     const previousSpeed = conveyorSpeedForResistance(lane.resistance);
     initializeAudio();
+    if (state.levelNumber === 1) {
+      state.tutorialSelected = true;
+      state.tutorialAdjusted = true;
+    }
     lane.resistance = nextResistance;
     state.movesRemaining -= 1;
     state.stableFor = 0;
     const exactMatch = isAtTargetSpeed(lane);
+    if (exactMatch && state.levelNumber === 1) state.tutorialMatched = true;
     if (exactMatch) state.movesRemaining = Math.min(state.moveBudget, state.movesRemaining + 1);
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
     const feedbackKind = exactMatch
