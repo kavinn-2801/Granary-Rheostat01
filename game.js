@@ -21,6 +21,7 @@
   const restartButton = document.querySelector("#restart");
   const restartLabel = document.querySelector("#restart-label");
   const shiftLabel = document.querySelector("#shift-label");
+  const soundToggle = document.querySelector("#sound-toggle");
 
   const world = { width: 960, height: 540 };
   const safeMinimum = 20;
@@ -72,6 +73,93 @@
   let shiftNumber = 1;
   let frameId = 0;
   let previousTime = 0;
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  let audioContext = null;
+  let soundEnabled = Boolean(AudioContextConstructor);
+
+  const soundCues = {
+    match: [
+      { frequency: 660, delay: 0, duration: 0.12, type: "sine", volume: 0.055 },
+      { frequency: 880, delay: 0.13, duration: 0.16, type: "sine", volume: 0.055 }
+    ],
+    progress: [
+      { frequency: 440, delay: 0, duration: 0.1, type: "sine", volume: 0.035 }
+    ],
+    incorrect: [
+      { frequency: 230, delay: 0, duration: 0.11, type: "triangle", volume: 0.045 },
+      { frequency: 170, delay: 0.12, duration: 0.12, type: "triangle", volume: 0.045 }
+    ],
+    boost: [
+      { frequency: 300, delay: 0, duration: 0.1, type: "triangle", volume: 0.04 },
+      { frequency: 390, delay: 0.1, duration: 0.12, type: "triangle", volume: 0.04 }
+    ],
+    blockage: [
+      { frequency: 150, delay: 0, duration: 0.18, type: "square", volume: 0.035 }
+    ],
+    collision: [
+      { frequency: 120, delay: 0, duration: 0.2, type: "sawtooth", volume: 0.065 },
+      { frequency: 85, delay: 0.18, duration: 0.24, type: "sawtooth", volume: 0.065 }
+    ],
+    complete: [
+      { frequency: 523, delay: 0, duration: 0.12, type: "sine", volume: 0.05 },
+      { frequency: 659, delay: 0.12, duration: 0.12, type: "sine", volume: 0.05 },
+      { frequency: 784, delay: 0.24, duration: 0.12, type: "sine", volume: 0.05 },
+      { frequency: 1047, delay: 0.36, duration: 0.25, type: "sine", volume: 0.055 }
+    ]
+  };
+
+  function updateSoundToggle() {
+    soundToggle.textContent = soundEnabled ? "SFX ON" : "SFX OFF";
+    soundToggle.setAttribute("aria-pressed", String(soundEnabled));
+    soundToggle.setAttribute("aria-label", soundEnabled ? "Disable sound effects" : "Enable sound effects");
+  }
+
+  function initializeAudio() {
+    if (!soundEnabled || !AudioContextConstructor) return;
+    if (!audioContext) audioContext = new AudioContextConstructor();
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch(() => {
+        soundEnabled = false;
+        updateSoundToggle();
+        liveStatus.textContent = "Audio is unavailable in this browser session; visual feedback remains active.";
+      });
+    }
+  }
+
+  function playCue(name) {
+    if (!soundEnabled || !audioContext) return;
+    const now = audioContext.currentTime;
+    for (const note of soundCues[name]) {
+      const start = now + note.delay;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = note.type;
+      oscillator.frequency.setValueAtTime(note.frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(note.volume, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.duration);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(start);
+      oscillator.stop(start + note.duration + 0.02);
+    }
+  }
+
+  if (!AudioContextConstructor) {
+    soundToggle.disabled = true;
+    soundToggle.textContent = "SFX N/A";
+    soundToggle.setAttribute("aria-label", "Sound effects are unavailable");
+    soundToggle.setAttribute("aria-pressed", "false");
+  } else {
+    soundToggle.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      updateSoundToggle();
+      if (soundEnabled) {
+        initializeAudio();
+        playCue("match");
+      }
+    });
+  }
 
   function appendPathSegments(route, points, speedLanes, transferLabel = null) {
     for (let index = 1; index < points.length; index += 1) {
@@ -271,7 +359,10 @@
         clogOffsetX: 0,
         clogOffsetY: 0,
         clogPatternName: "STATIC",
-        matchScoreAwarded: conveyorSpeedForResistance(lane.resistance) === targetSpeed
+        matchScoreAwarded: conveyorSpeedForResistance(lane.resistance) === targetSpeed,
+        feedbackKind: "",
+        feedbackUntil: 0,
+        blockageSoundPlayed: false
       })),
       grainRoutes,
       grains: createGrainParticles(grainRoutes),
@@ -391,17 +482,22 @@
 
   function finish(kicker, title, copy, status) {
     state.mode = "finished";
+    message.dataset.outcome = kicker === "SHIFT COMPLETE"
+      ? "success"
+      : kicker === "TRANSFER JAM" ? "collision" : "failure";
     messageKicker.textContent = kicker;
     messageTitle.textContent = title;
     messageCopy.textContent = copy;
     restartLabel.textContent = kicker === "SHIFT COMPLETE" ? "Start next shift" : "Retry shift";
     liveStatus.textContent = status;
     message.hidden = false;
+    if (kicker === "SHIFT COMPLETE") playCue("complete");
     updateHud();
   }
 
   function selectLane(index) {
     if (state.mode !== "playing" || index < 0 || index >= state.lanes.length) return;
+    initializeAudio();
     state.selected = index;
     const lane = state.lanes[index];
     const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
@@ -418,21 +514,41 @@
     const lane = state.lanes[state.selected];
     const nextResistance = Math.max(minResistance, Math.min(maxResistance, lane.resistance + direction));
     if (nextResistance === lane.resistance) return;
+    const previousSpeed = conveyorSpeedForResistance(lane.resistance);
+    initializeAudio();
     lane.resistance = nextResistance;
     state.movesRemaining -= 1;
     state.stableFor = 0;
     const exactMatch = isAtTargetSpeed(lane);
     if (exactMatch) state.movesRemaining = Math.min(moveBudget, state.movesRemaining + 1);
+    const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
+    const feedbackKind = exactMatch
+      ? "match"
+      : lane.clogged && speed > targetSpeed
+        ? "boost"
+        : Math.abs(speed - targetSpeed) < Math.abs(previousSpeed - targetSpeed)
+          ? "progress"
+          : "incorrect";
+    lane.feedbackKind = feedbackKind;
+    lane.feedbackUntil = state.elapsed + 2.5;
     if (exactMatch && !lane.matchScoreAwarded) {
       state.score += 100;
       lane.matchScoreAwarded = true;
     }
+    if (lane.clogged && !lane.blockageSoundPlayed) {
+      playCue("blockage");
+      lane.blockageSoundPlayed = true;
+    } else {
+      playCue(feedbackKind);
+    }
     const directionText = direction > 0 ? "slowed" : "sped up";
-    const speed = Math.round(conveyorSpeedForResistance(lane.resistance));
     const clogHint = lane.clogged
       ? speed > targetSpeed ? " · CLEARING AUGER" : exactMatch ? " · AUGER STILL CLOGGED" : " · BOOST ABOVE 120 PX/S TO CLEAR AUGER"
       : speed === targetSpeed ? " · MATCH" : " · target is 120 px/s";
     const refundHint = exactMatch ? " · EXACT MATCH: MOVE REFUNDED" : "";
+    const feedbackHint = feedbackKind === "incorrect"
+      ? " · OFF TARGET"
+      : feedbackKind === "progress" ? " · CLOSER TO TARGET" : feedbackKind === "boost" ? " · AUGER BOOST" : "";
     if (state.movesRemaining === 0 && !isShiftReady()) {
       finish(
         "SHIFT LOST",
@@ -444,7 +560,7 @@
     }
     liveStatus.textContent = state.movesRemaining === 0
       ? "Move budget used. Hold all three conveyors at exactly 120 px/s to finish the shift."
-      : `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}${refundHint} · ${state.movesRemaining} moves left.`;
+      : `Line ${lane.label} resistance ${direction > 0 ? "increased" : "decreased"} to ${lane.resistance} Ω · conveyor ${directionText} to ${speed} px/s${clogHint}${refundHint}${feedbackHint} · ${state.movesRemaining} moves left.`;
     updateHud();
   }
 
@@ -476,6 +592,7 @@
         if (grainCollision) {
           zone.active = true;
           zone.contactFor = 0;
+          playCue("collision");
           liveStatus.textContent = `Grain collision at transfer ${zone.label}. Match both conveyor speeds to exactly 120 px/s.`;
         }
       }
@@ -945,17 +1062,24 @@
     if (lane.clogged) {
       const clogX = lane.hopperX + lane.clogOffsetX;
       const clogY = augerY + lane.clogOffsetY;
+      ctx.save();
+      ctx.translate(clogX, clogY);
+      ctx.rotate(Math.sin(time * 0.003) * 0.16);
+      ctx.shadowColor = "#ff7658";
+      ctx.shadowBlur = 5 + (Math.sin(time * 0.012) + 1) * 3;
       ctx.fillStyle = "#9c4e35";
-      roundedRect(clogX - 10, clogY - 7, 20, 14, 3);
+      roundedRect(-10, -7, 20, 14, 3);
       ctx.fill();
+      ctx.shadowBlur = 0;
       ctx.strokeStyle = "#f0b765";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(clogX - 6, clogY - 3);
-      ctx.lineTo(clogX + 6, clogY + 3);
-      ctx.moveTo(clogX + 6, clogY - 3);
-      ctx.lineTo(clogX - 6, clogY + 3);
+      ctx.moveTo(-6, -3);
+      ctx.lineTo(6, 3);
+      ctx.moveTo(6, -3);
+      ctx.lineTo(-6, 3);
       ctx.stroke();
+      ctx.restore();
       ctx.fillStyle = "#f0b765";
       ctx.font = '600 6px Consolas, "Courier New", monospace';
       ctx.fillText(`CLEAR ${Math.floor(lane.clogProgress / 1.25 * 100)}%`, lane.hopperX, augerY + 17);
@@ -973,6 +1097,20 @@
     const width = 154;
     const height = 91;
     const selected = index === state.selected;
+    const feedbackActive = lane.feedbackUntil > state.elapsed;
+    const feedbackColors = {
+      match: "#a4d184",
+      progress: "#f0c46e",
+      incorrect: "#ff7658",
+      boost: "#e7a75d"
+    };
+    const feedbackLabels = {
+      match: "SYNC OK",
+      progress: "CLOSER",
+      incorrect: "OFF TARGET",
+      boost: "CLEARING"
+    };
+    const feedbackColor = feedbackColors[lane.feedbackKind];
 
     ctx.save();
     roundedRect(x + 3, y + 4, width, height, 5);
@@ -981,9 +1119,12 @@
     roundedRect(x, y, width, height, 5);
     ctx.fillStyle = selected ? "#343e33" : "#2b342e";
     ctx.fill();
-    ctx.strokeStyle = selected ? "#e5b35e" : "#697264";
+    ctx.strokeStyle = feedbackActive ? feedbackColor : selected ? "#e5b35e" : "#697264";
     ctx.lineWidth = selected ? 2 : 1;
+    ctx.shadowColor = feedbackActive ? feedbackColor : "transparent";
+    ctx.shadowBlur = feedbackActive ? 12 : 0;
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     ctx.fillStyle = selected ? "#f1c36d" : "#b5b8a2";
     ctx.textAlign = "left";
@@ -1061,12 +1202,15 @@
     ctx.fillStyle = "#f1eee0";
     ctx.fillText("+", x + 127, buttonY + 18);
 
-    ctx.fillStyle = "#9da28d";
     ctx.font = '500 6px Consolas, "Courier New", monospace';
-    ctx.fillStyle = lane.clogged ? "#f0a36a" : "#9da28d";
-    ctx.fillText(lane.clogged
-      ? state.shiftNumber >= 2 ? `CLOG ${lane.clogPatternName}` : "AUGER CLOG"
-      : "AUGER ON", x + 122, y + 14);
+    ctx.fillStyle = feedbackActive
+      ? feedbackColor
+      : lane.clogged ? "#f0a36a" : "#9da28d";
+    ctx.fillText(feedbackActive
+      ? feedbackLabels[lane.feedbackKind]
+      : lane.clogged
+        ? state.shiftNumber >= 2 ? `CLOG ${lane.clogPatternName}` : "AUGER CLOG"
+        : "AUGER ON", x + 122, y + 14);
     ctx.restore();
 
     if (selected) {
@@ -1203,6 +1347,8 @@
   });
 
   canvas.addEventListener("pointerdown", adjustPanelAt);
+  window.addEventListener("pointerdown", initializeAudio, { once: true });
+  window.addEventListener("keydown", initializeAudio, { once: true });
   window.addEventListener("resize", resizeCanvas);
   restartButton.addEventListener("click", () => {
     if (messageKicker.textContent === "SHIFT COMPLETE") shiftNumber += 1;

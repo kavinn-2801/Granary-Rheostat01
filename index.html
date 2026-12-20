@@ -15,7 +15,10 @@
           <span class="brand-mark" aria-hidden="true">▥</span>
           <span>GRAINWORKS<span class="brand-light"> / 04</span></span>
         </a>
-        <span class="sector-label"><span class="live-dot"></span><span id="shift-label">MILL 04 · SHIFT 01 · STANDARD</span></span>
+        <div class="topbar-actions">
+          <span class="sector-label"><span class="live-dot"></span><span id="shift-label">MILL 04 · SHIFT 01 · STANDARD</span></span>
+          <button class="sound-toggle" id="sound-toggle" type="button" aria-label="Disable sound effects" aria-pressed="true">SFX ON</button>
+        </div>
       </header>
 
       <section class="game-card" aria-label="Silo-Chute Rheostat game">
@@ -75,7 +78,7 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game" aria-label="Terraced grain elevator with three interconnected silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Each shift has seven rheostat adjustments. Adjustments that produce exactly 120 pixels per second refund one move; approximate speeds do not. Line 02 starts with a clogged auger: briefly boost its conveyor above 120 pixels per second to clear it, then return to the target speed. Advanced shifts animate and cycle the clog through sweep, bob, and orbit patterns."></canvas>
+          <canvas id="game" aria-label="Terraced grain elevator with three interconnected silos, chutes, conveyors, rheostat panels, auger hoppers, and two marked collision zones. Each shift has seven rheostat adjustments. Adjustments that produce exactly 120 pixels per second refund one move; approximate speeds do not. Line 02 starts with a clogged auger: briefly boost its conveyor above 120 pixels per second to clear it, then return to the target speed. Advanced shifts animate and cycle the clog through sweep, bob, and orbit patterns. Sound effects can be toggled in the header."></canvas>
           <div class="screen-message" id="screen-message" hidden>
             <p class="message-kicker" id="message-kicker">SHIFT COMPLETE</p>
             <h2 id="message-title">Speed synchronized.</h2>
